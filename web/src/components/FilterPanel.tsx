@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Input, Button, DatePicker, Popover, Badge, Text, Select, Combobox } from '@cloudflare/kumo';
 import { CornerBrackets } from './CornerBrackets';
-import { MagnifyingGlassIcon, XIcon, CalendarDotsIcon, FunnelIcon, DatabaseIcon, ClockIcon, WifiHighIcon, WifiSlashIcon } from '@phosphor-icons/react';
+import { MagnifyingGlassIcon, XIcon, CalendarDotsIcon, FunnelIcon, DatabaseIcon, ClockIcon, WifiHighIcon, WifiSlashIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react';
 import type { LogFilter, Stats } from '../types';
 import { SEVERITY_LEVELS, formatRelativeTime } from '../types';
 
@@ -116,6 +116,10 @@ interface FilterPanelProps {
   stats?: Stats | null;
   connected?: boolean;
   realtimeCount?: number;
+  livePaused?: boolean;
+  /** Entries that arrived while paused and are not yet shown */
+  pendingCount?: number;
+  onToggleLivePaused?: () => void;
   isMobile?: boolean;
 }
 
@@ -128,6 +132,9 @@ export function FilterPanel({
   stats,
   connected = false,
   realtimeCount = 0,
+  livePaused = false,
+  pendingCount = 0,
+  onToggleLivePaused,
   isMobile = false,
 }: FilterPanelProps) {
   const [localFilter, setLocalFilter] = useState(filter);
@@ -372,13 +379,31 @@ export function FilterPanel({
             ) : (
               <WifiSlashIcon size={14} className="text-kumo-subtle" />
             )}
-            <Badge variant={connected ? 'primary' : 'secondary'} className="text-xs">
-              {connected ? 'Live' : 'Offline'}
+            <Badge variant={connected && !livePaused ? 'primary' : 'secondary'} className="text-xs">
+              {!connected ? 'Offline' : livePaused ? 'Paused' : 'Live'}
             </Badge>
-            {realtimeCount > 0 && (
+            {livePaused && pendingCount > 0 && (
+              <Text variant="secondary">
+                {pendingCount.toLocaleString()} new
+              </Text>
+            )}
+            {!livePaused && realtimeCount > 0 && (
               <Text variant="secondary">
                 +{realtimeCount}
               </Text>
+            )}
+            {connected && onToggleLivePaused && (
+              <Button
+                variant="ghost"
+                shape="square"
+                size="sm"
+                onClick={onToggleLivePaused}
+                aria-pressed={livePaused}
+                aria-label={livePaused ? 'Resume live updates' : 'Pause live updates'}
+                title={livePaused ? 'Resume live updates' : 'Pause live updates'}
+              >
+                {livePaused ? <PlayIcon size={14} /> : <PauseIcon size={14} />}
+              </Button>
             )}
           </div>
           )}

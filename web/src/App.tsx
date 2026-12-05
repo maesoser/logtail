@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { Button } from '@cloudflare/kumo';
 import { 
   LightningIcon, 
@@ -46,6 +46,12 @@ function App() {
   
   // Real-time streaming state
   const [realtimeEntries, setRealtimeEntries] = useState<LogEntry[]>([]);
+
+  // Live tail pause: while paused, new entries are queued instead of merged into the table
+  const [livePaused, setLivePaused] = useState(false);
+  const livePausedRef = useRef(false);
+  const [pendingEntries, setPendingEntries] = useState<LogEntry[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
   
   // Drawer state
   const [selectedEntry, setSelectedEntry] = useState<LogEntry | null>(null);
@@ -82,6 +88,11 @@ function App() {
   
   // Handle new log entries from WebSocket
   const handleNewLogEntry = useCallback((entry: LogEntry) => {
+    if (livePausedRef.current) {
+      setPendingEntries(prev => [entry, ...prev].slice(0, 100));
+      setPendingCount(count => count + 1);
+      return;
+    }
     setRealtimeEntries(prev => {
       const newEntries = [entry, ...prev].slice(0, 100); // Keep last 100 real-time entries
       return newEntries;
@@ -102,10 +113,13 @@ function App() {
   });
   
   // Combine real-time entries with fetched entries when on first page with no filters
-  const displayEntries = useMemo(() => {
+  const liveMerging = useMemo(() => {
     const hasFilters = !!(filter.client || filter.hostname || filter.tag || filter.content || filter.severity?.length || filter.from || filter.to);
-    
-    if (filter.page === 1 && !hasFilters && realtimeEntries.length > 0) {
+    return filter.page === 1 && !hasFilters;
+  }, [filter]);
+
+  const displayEntries = useMemo(() => {
+    if (liveMerging && realtimeEntries.length > 0) {
       // Merge real-time entries with fetched entries, avoiding duplicates
       const fetchedIds = new Set(logsData?.entries.map(e => e.id) || []);
       const uniqueRealtime = realtimeEntries.filter(e => !fetchedIds.has(e.id));
@@ -113,12 +127,28 @@ function App() {
     }
     
     return logsData?.entries || [];
-  }, [filter, realtimeEntries, logsData]);
+  }, [liveMerging, realtimeEntries, logsData]);
   
+  // Pause or resume the live tail; resuming flushes everything queued meanwhile
+  const handleToggleLivePaused = useCallback(() => {
+    if (livePausedRef.current) {
+      livePausedRef.current = false;
+      setLivePaused(false);
+      setRealtimeEntries(prev => [...pendingEntries, ...prev].slice(0, 100));
+      setPendingEntries([]);
+      setPendingCount(0);
+    } else {
+      livePausedRef.current = true;
+      setLivePaused(true);
+    }
+  }, [pendingEntries]);
+
   // Handle filter change
   const handleFilterChange = useCallback((newFilter: LogFilter) => {
     setFilter(newFilter);
     setRealtimeEntries([]); // Clear real-time entries when filter changes
+    setPendingEntries([]);
+    setPendingCount(0);
   }, [setFilter]);
   
   // Handle page change (use replace to avoid polluting history)
@@ -280,6 +310,9 @@ function App() {
             stats={stats}
             connected={connected}
             realtimeCount={realtimeEntries.length}
+            livePaused={livePaused}
+            pendingCount={liveMerging ? pendingCount : 0}
+            onToggleLivePaused={handleToggleLivePaused}
             isMobile={isMobile}
           />
 
