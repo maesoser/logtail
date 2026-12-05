@@ -30,54 +30,6 @@ var scannerBufPool = sync.Pool{
 	},
 }
 
-// LatencyMetrics tracks latency statistics for different operations.
-// All fields are protected by a single mutex so Record and Get always
-// produce a consistent, race-free snapshot.
-type LatencyMetrics struct {
-	mu      sync.Mutex
-	count   int64
-	totalMs int64
-	minMs   int64
-	maxMs   int64
-}
-
-// Record records a latency measurement in milliseconds.
-func (m *LatencyMetrics) Record(duration time.Duration) {
-	ms := duration.Milliseconds()
-	m.mu.Lock()
-	m.count++
-	m.totalMs += ms
-	if m.count == 1 || ms < m.minMs {
-		m.minMs = ms
-	}
-	if ms > m.maxMs {
-		m.maxMs = ms
-	}
-	m.mu.Unlock()
-}
-
-// Get returns a consistent snapshot of the current latency statistics.
-func (m *LatencyMetrics) Get() map[string]int64 {
-	m.mu.Lock()
-	count := m.count
-	totalMs := m.totalMs
-	minMs := m.minMs
-	maxMs := m.maxMs
-	m.mu.Unlock()
-
-	var avgMs int64
-	if count > 0 {
-		avgMs = totalMs / count
-	}
-
-	return map[string]int64{
-		"count": count,
-		"avgMs": avgMs,
-		"minMs": minMs,
-		"maxMs": maxMs,
-	}
-}
-
 // Handlers contains all HTTP handler functions
 type Handlers struct {
 	Buffer        *buffer.CircularBuffer
@@ -595,8 +547,8 @@ func (h *Handlers) HandleHealth(w http.ResponseWriter, r *http.Request) {
 		"bufferUsedBytes": h.Buffer.CurrentSizeBytes(),
 		"wsClients":       h.Hub.ClientCount(),
 		"latency": map[string]interface{}{
-			"ingest": h.IngestLatency.Get(),
-			"query":  h.QueryLatency.Get(),
+			"ingest": h.IngestLatency.Snapshot(),
+			"query":  h.QueryLatency.Snapshot(),
 		},
 	})
 }
