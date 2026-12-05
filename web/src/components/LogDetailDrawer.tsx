@@ -1,6 +1,6 @@
 import React, { useEffect, useCallback, useMemo, useState } from 'react';
 import { Button } from '@cloudflare/kumo';
-import { DrawerPreview as Drawer } from '@cloudflare/kumo/primitives/drawer';
+import { Drawer } from '@cloudflare/kumo/primitives/drawer';
 import { 
   XIcon, 
   CaretLeftIcon, 

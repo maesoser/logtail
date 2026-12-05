@@ -302,34 +302,47 @@ export function FilterPanel({
             />
           </div>
           
-          <Button
-            variant={isExpanded ? 'primary' : 'outline'}
-            onClick={() => setIsExpanded(!isExpanded)}
-            shape={isMobile ? 'square' : undefined}
-            aria-label="Filters"
-            className="flex items-center gap-2"
-          >
-            <FunnelIcon size={16} />
-            {!isMobile && 'Filters'}
-            {!isMobile && hasActiveFilters && (
-              <span className="bg-kumo-brand text-kumo-inverse text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                !
-              </span>
-            )}
-          </Button>
+          {isMobile ? (
+            <Button
+              variant={isExpanded ? 'primary' : 'outline'}
+              onClick={() => setIsExpanded(!isExpanded)}
+              shape="square"
+              aria-label="Filters"
+            >
+              <FunnelIcon size={16} />
+            </Button>
+          ) : (
+            <Button
+              variant={isExpanded ? 'primary' : 'outline'}
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="flex items-center gap-2"
+            >
+              <FunnelIcon size={16} />
+              Filters
+              {hasActiveFilters && (
+                <span className="bg-kumo-brand text-kumo-inverse text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                  !
+                </span>
+              )}
+            </Button>
+          )}
 
-          {hasActiveFilters && (
-            <Button 
-              variant="ghost" 
-              onClick={clearFilters} 
-              shape={isMobile ? 'square' : undefined}
+          {hasActiveFilters && (isMobile ? (
+            <Button
+              variant="ghost"
+              onClick={clearFilters}
+              shape="square"
               aria-label="Clear filters"
               className="text-kumo-subtle"
             >
               <XIcon size={16} />
-              {!isMobile && 'Clear'}
             </Button>
-          )}
+          ) : (
+            <Button variant="ghost" onClick={clearFilters} className="text-kumo-subtle">
+              <XIcon size={16} />
+              Clear
+            </Button>
+          ))}
         </div>
 
         {/* Stats section - right aligned on desktop, full width on mobile */}

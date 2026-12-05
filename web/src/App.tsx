@@ -187,16 +187,16 @@ function App() {
             
             <div className="flex items-center gap-2 md:gap-4">
               {/* Refresh button */}
-              <Button 
-                variant="outline" 
-                onClick={handleRefresh}
-                shape={isMobile ? 'square' : undefined}
-                aria-label="Refresh"
-                className="flex items-center gap-2"
-              >
-                <ArrowClockwiseIcon size={16} />
-                {!isMobile && 'Refresh'}
-              </Button>
+              {isMobile ? (
+                <Button variant="outline" onClick={handleRefresh} shape="square" aria-label="Refresh">
+                  <ArrowClockwiseIcon size={16} />
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={handleRefresh} className="flex items-center gap-2">
+                  <ArrowClockwiseIcon size={16} />
+                  Refresh
+                </Button>
+              )}
               
               {/* Insights panel toggle */}
               <Button
