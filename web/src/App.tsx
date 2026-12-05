@@ -24,6 +24,7 @@ import { FilterPanel } from './components/FilterPanel';
 import { LogTable } from './components/LogTable';
 import { LogDetailDrawer } from './components/LogDetailDrawer';
 import { StatsSidebar } from './components/StatsSidebar';
+import { StatsStrip } from './components/StatsStrip';
 import { Settings } from './components/Settings';
 import { InsightsPanel } from './components/InsightsPanel';
 import type { LogFilter, LogEntry } from './types';
@@ -178,6 +179,11 @@ function App() {
     handleFilterChange({ ...filter, severity: next.length > 0 ? next : undefined, page: 1 });
   }, [filter, handleFilterChange]);
   
+  // Jump to the error-level (0-3) logs from the summary strip
+  const handleShowErrors = useCallback(() => {
+    handleFilterChange({ ...filter, severity: [0, 1, 2, 3], page: 1 });
+  }, [filter, handleFilterChange]);
+  
   // Handle histogram bucket click to filter by time range
   const handleHistogramBucketClick = useCallback((from: string, to: string) => {
     handleFilterChange({ ...filter, from, to, page: 1 });
@@ -284,6 +290,14 @@ function App() {
         </div>
       </header>
 
+      <StatsStrip
+        health={health}
+        stats={stats}
+        severityCounts={severityCounts}
+        timeRange={timeRange}
+        onShowErrors={handleShowErrors}
+      />
+
       <div className="flex flex-1 overflow-hidden">
         <main className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {/* Activity Histogram */}
@@ -307,7 +321,6 @@ function App() {
             uniqueClients={uniqueClients}
             uniqueHostnames={uniqueHostnames}
             uniqueTags={uniqueTags}
-            stats={stats}
             connected={connected}
             realtimeCount={realtimeEntries.length}
             livePaused={livePaused}

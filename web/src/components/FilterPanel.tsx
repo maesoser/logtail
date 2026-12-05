@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Input, Button, DatePicker, Popover, Badge, Text, Select, Combobox } from '@cloudflare/kumo';
 import { CornerBrackets } from './CornerBrackets';
-import { MagnifyingGlassIcon, XIcon, CalendarDotsIcon, FunnelIcon, DatabaseIcon, ClockIcon, WifiHighIcon, WifiSlashIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react';
-import type { LogFilter, Stats } from '../types';
-import { SEVERITY_LEVELS, formatRelativeTime } from '../types';
+import { MagnifyingGlassIcon, XIcon, CalendarDotsIcon, FunnelIcon, ClockIcon, WifiHighIcon, WifiSlashIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react';
+import type { LogFilter } from '../types';
+import { SEVERITY_LEVELS } from '../types';
 
 // Date presets
 interface DatePreset {
@@ -113,7 +113,6 @@ interface FilterPanelProps {
   uniqueClients?: string[];
   uniqueHostnames?: string[];
   uniqueTags?: string[];
-  stats?: Stats | null;
   connected?: boolean;
   realtimeCount?: number;
   livePaused?: boolean;
@@ -129,7 +128,6 @@ export function FilterPanel({
   uniqueClients = [],
   uniqueHostnames = [],
   uniqueTags = [],
-  stats,
   connected = false,
   realtimeCount = 0,
   livePaused = false,
@@ -281,14 +279,6 @@ export function FilterPanel({
     return 'Select dates';
   };
 
-  const used = stats?.usedSizeBytes ?? 0;
-  const total = stats?.bufferSizeBytes ?? 0;
-
-  // Avoid division by zero and format to 1 decimal place
-  const usagePercentage = total > 0 
-  ? ((used / total) * 100).toFixed(1) 
-  : 0;
-
   return (
     <div className="relative bg-kumo-elevated border border-kumo-line rounded-xl p-3">
       <CornerBrackets />
@@ -354,24 +344,6 @@ export function FilterPanel({
 
         {/* Stats section - right aligned on desktop, full width on mobile */}
         <div className={`flex items-center gap-3 md:gap-4 text-xs ${isMobile ? 'justify-between' : 'ml-auto'}`}>
-          {!isMobile && (
-            <div className="flex items-center gap-1.5">
-              <DatabaseIcon size={14} className="text-kumo-subtle" />
-              <Text variant="secondary">
-                {stats?.totalEntries?.toLocaleString() ?? 0}{` / ${usagePercentage}%`}
-              </Text>
-            </div>
-          )}
-
-          {stats?.oldestTimestamp && !isMobile && (
-            <div className="flex items-center gap-1.5">
-              <ClockIcon size={14} className="text-kumo-subtle" />
-              <Text variant="secondary">
-                {formatRelativeTime(stats.oldestTimestamp)}
-              </Text>
-            </div>
-          )}
-          
           {!isMobile && (
           <div className="flex items-center gap-1.5">
             {connected ? (
