@@ -28,6 +28,9 @@ export function useStats(refreshInterval = 30000, filter?: LogFilter, timeRange:
       
       // Add time range parameter
       params.append('range', timeRange);
+
+      // Also break the histogram down by the busiest hostnames (one extra field, same scan)
+      params.append('groupBy', 'hostname');
       
       if (filter?.client?.length) {
         filter.client.forEach(c => params.append('client', c));

@@ -12,6 +12,8 @@ import { useLogs, useWebSocket } from './hooks/useLogs';
 import { useStats, useUniqueValues } from './hooks/useStats';
 import { useTopStats } from './hooks/useTopStats';
 import { useSeverityCounts } from './hooks/useSeverityCounts';
+import { useHostnameCounts } from './hooks/useHostnameCounts';
+import { usePersistedState } from './hooks/usePersistedState';
 import { useHealth } from './hooks/useHealth';
 import { useHostnameStats } from './hooks/useHostnameStats';
 import { useDarkMode } from './hooks/useDarkMode';
@@ -19,7 +21,7 @@ import { usePersistedColumns } from './hooks/usePersistedColumns';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useUrlState } from './hooks/useUrlState';
 import { useTimeRangeUrlState } from './hooks/useTimeRangeUrlState';
-import { ActivityHistogram } from './components/ActivityHistogram';
+import { ActivityHistogram, CHART_UNITS, CHART_VIEWS, type ChartUnits, type ChartView } from './components/ActivityHistogram';
 import { FilterPanel } from './components/FilterPanel';
 import { LogTable } from './components/LogTable';
 import { LogDetailDrawer } from './components/LogDetailDrawer';
@@ -45,6 +47,12 @@ function App() {
   // Column configuration (persisted to localStorage)
   const { columns, setColumns, resetColumns } = usePersistedColumns();
   
+  // Histogram presentation (persisted)
+  const [chartView, setChartView] = usePersistedState<ChartView>(
+    'logtail-chart-view', 'severity', (v): v is ChartView => (CHART_VIEWS as string[]).includes(v));
+  const [chartUnits, setChartUnits] = usePersistedState<ChartUnits>(
+    'logtail-chart-units', 'count', (v): v is ChartUnits => (CHART_UNITS as string[]).includes(v));
+  
   // Real-time streaming state
   const [realtimeEntries, setRealtimeEntries] = useState<LogEntry[]>([]);
 
@@ -69,6 +77,16 @@ function App() {
   const { stats, refetch: refetchStats } = useStats(10000, filter, timeRange);
   const { data: topStats, loading: topStatsLoading, refetch: refetchTopStats, triggerRefetch: triggerTopStatsRefetch } = useTopStats(filter, timeRange);
   const { counts: severityCounts, refetch: refetchSeverityCounts, triggerRefetch: triggerSeverityCountsRefetch } = useSeverityCounts(filter, timeRange);
+  const { items: hostnameCounts, refetch: refetchHostnameCounts, triggerRefetch: triggerHostnameCountsRefetch } = useHostnameCounts(filter, timeRange, chartView === 'hostname');
+
+  // Per-hostname trend for the stats sidebar, taken from the grouped histogram
+  const hostnameTrends = useMemo(() => {
+    const trends: Record<string, number[]> = {};
+    for (const hostname of stats?.hostnames ?? []) {
+      trends[hostname] = stats!.histogram.map(b => b.byHostname?.[hostname] ?? 0);
+    }
+    return trends;
+  }, [stats]);
   
   // Health data (for insights panel)
   const { data: health, loading: healthLoading } = useHealth(10000);
@@ -105,7 +123,8 @@ function App() {
   const handleTopStatsUpdate = useCallback(() => {
     triggerTopStatsRefetch();
     triggerSeverityCountsRefetch();
-  }, [triggerTopStatsRefetch, triggerSeverityCountsRefetch]);
+    triggerHostnameCountsRefetch();
+  }, [triggerTopStatsRefetch, triggerSeverityCountsRefetch, triggerHostnameCountsRefetch]);
   
   // WebSocket connection
   const { connected } = useWebSocket({ 
@@ -168,7 +187,8 @@ function App() {
     refetchStats();
     refetchTopStats();
     refetchSeverityCounts();
-  }, [refetchLogs, refetchStats, refetchTopStats, refetchSeverityCounts]);
+    refetchHostnameCounts();
+  }, [refetchLogs, refetchStats, refetchTopStats, refetchSeverityCounts, refetchHostnameCounts]);
   
   // Toggle a single severity level from the histogram's severity chips
   const handleSeverityToggle = useCallback((level: number) => {
@@ -177,6 +197,15 @@ function App() {
       ? current.filter(l => l !== level)
       : [...current, level].sort((a, b) => a - b);
     handleFilterChange({ ...filter, severity: next.length > 0 ? next : undefined, page: 1 });
+  }, [filter, handleFilterChange]);
+  
+  // Toggle a single hostname from the histogram's hostname chips
+  const handleHostnameToggle = useCallback((hostname: string) => {
+    const current = filter.hostname ?? [];
+    const next = current.includes(hostname)
+      ? current.filter(h => h !== hostname)
+      : [...current, hostname];
+    handleFilterChange({ ...filter, hostname: next.length > 0 ? next : undefined, page: 1 });
   }, [filter, handleFilterChange]);
   
   // Jump to the error-level (0-3) logs from the summary strip
@@ -308,9 +337,17 @@ function App() {
                 timeRange={timeRange}
                 onTimeRangeChange={setTimeRange}
                 onBucketClick={handleHistogramBucketClick}
+                hostnames={stats.hostnames}
+                view={chartView}
+                onViewChange={setChartView}
+                units={chartUnits}
+                onUnitsChange={setChartUnits}
                 severityCounts={severityCounts}
                 selectedSeverities={filter.severity}
                 onSeverityToggle={handleSeverityToggle}
+                hostnameCounts={hostnameCounts}
+                selectedHostnames={filter.hostname}
+                onHostnameToggle={handleHostnameToggle}
               />
           )}
 
@@ -354,7 +391,8 @@ function App() {
             open={statsSidebarOpen}
             onClose={() => setStatsSidebarOpen(false)}
             onFilterBy={handleQuickFilter}
-            statsByHostname={statsByHostname}
+            hostnameTrends={hostnameTrends}
+            trendBucketMinutes={stats?.bucketMinutes}
           />
         ) : (
           <div className={`overflow-hidden transition-all duration-200 ${statsSidebarOpen ? 'w-72' : 'w-0'}`}>
@@ -364,7 +402,8 @@ function App() {
               open={statsSidebarOpen}
               onClose={() => setStatsSidebarOpen(false)}
               onFilterBy={handleQuickFilter}
-              statsByHostname={statsByHostname}
+              hostnameTrends={hostnameTrends}
+              trendBucketMinutes={stats?.bucketMinutes}
             />
           </div>
         )}

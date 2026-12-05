@@ -3,7 +3,7 @@ import type { TopStats, LogFilter, TimeRange } from '../types';
 
 const API_BASE = '';
 
-export function useTopStats(filter?: LogFilter, timeRange: TimeRange = '24h', limit = 10) {
+export function useTopStats(filter?: LogFilter, timeRange: TimeRange = '24h', limit = 10, enabled = true) {
   const [data, setData] = useState<TopStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +22,7 @@ export function useTopStats(filter?: LogFilter, timeRange: TimeRange = '24h', li
   }, [filter, limit, timeRange]);
 
   const fetchTopStats = useCallback(async () => {
+    if (!enabled) return;
     try {
       const params = new URLSearchParams();
       params.append('limit', limit.toString());
@@ -62,7 +63,7 @@ export function useTopStats(filter?: LogFilter, timeRange: TimeRange = '24h', li
     } finally {
       setLoading(false);
     }
-  }, [filterKey]);
+  }, [filterKey, enabled]);
 
   useEffect(() => {
     fetchTopStats();

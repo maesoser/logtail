@@ -51,6 +51,8 @@ export interface HistogramBucket {
   hour: string;
   count: number;
   bySeverity: SeverityCounts;
+  /** Counts for the hostnames listed in Stats.hostnames; the rest is `count` minus their sum. */
+  byHostname?: Record<string, number>;
 }
 
 // Stats from the backend
@@ -62,6 +64,7 @@ export interface Stats {
   newestTimestamp: string | null;
   histogram: HistogramBucket[];
   bucketMinutes: number;    // Size of each histogram bucket in minutes
+  hostnames?: string[];     // Busiest hostnames in the window, most active first
 }
 
 // Time range options for the histogram

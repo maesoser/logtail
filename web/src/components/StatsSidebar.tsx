@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@cloudflare/kumo';
 import { XIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
-import type { TopStats, LogFilter, Stats } from '../types';
+import type { TopStats, LogFilter } from '../types';
 import { SEVERITY_LEVELS } from '../types';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { Sparkline } from './Sparkline';
@@ -12,8 +12,9 @@ interface StatsSidebarProps {
   open: boolean;
   onClose: () => void;
   onFilterBy: (filter: Partial<LogFilter>) => void;
-  /** Per-hostname histograms, used to draw a trend next to each hostname. */
-  statsByHostname?: Record<string, Stats>;
+  /** Per-hostname bucket counts, used to draw a trend next to each hostname. */
+  hostnameTrends?: Record<string, number[]>;
+  trendBucketMinutes?: number;
 }
 
 interface StatItemProps {
@@ -93,7 +94,7 @@ function StatSection({ title, children }: StatSectionProps) {
   );
 }
 
-export function StatsSidebar({ topStats, loading, open, onClose, onFilterBy, statsByHostname }: StatsSidebarProps) {
+export function StatsSidebar({ topStats, loading, open, onClose, onFilterBy, hostnameTrends, trendBucketMinutes }: StatsSidebarProps) {
   const isMobile = useIsMobile();
 
   // Track mount state for animation
@@ -141,18 +142,10 @@ export function StatsSidebar({ topStats, loading, open, onClose, onFilterBy, sta
   const maxClientCount = topStats?.clients?.[0]?.count || 1;
   const maxSeverityCount = topStats?.severities?.[0]?.count || 1;
 
-  const trendCounts = useMemo(() => {
-    const result: Record<string, number[]> = {};
-    for (const [hostname, stats] of Object.entries(statsByHostname ?? {})) {
-      if (stats.histogram.length > 0) result[hostname] = stats.histogram.map(b => b.count);
-    }
-    return result;
-  }, [statsByHostname]);
-
   const hostnameTrend = (hostname: string) => {
-    const counts = trendCounts[hostname];
-    if (!counts) return null;
-    return <Sparkline counts={counts} bucketMinutes={statsByHostname![hostname].bucketMinutes} />;
+    const counts = hostnameTrends?.[hostname];
+    if (!counts || !trendBucketMinutes) return null;
+    return <Sparkline counts={counts} bucketMinutes={trendBucketMinutes} />;
   };
 
   const content = (
