@@ -14,8 +14,9 @@ internal/
   websocket/          # WebSocket hub for real-time streaming
 web/
   src/
-    components/       # React components (LogTable, FilterPanel, etc.)
+    components/       # React components (LogTable, FilterPanel, BucketChart, etc.)
     hooks/            # Custom hooks (useLogs, useWebSocket, useStats)
+    lib/              # Shared helpers (echarts setup, chart/time utils, formatters)
     types/            # TypeScript interfaces and utilities
 embed.go              # Go embed for SPA assets
 ```
@@ -116,6 +117,11 @@ Use Kumo-UI: `Surface`, `Badge`, `Button`, `Table`, etc.
 Use `useCallback` for child props, `useMemo` for computations.
 
 **Styling**: Tailwind CSS v4 with Kumo-UI. Use standard classes (avoid arbitrary values).
+
+**Charts**: Use ECharts through Kumo's `Chart` with the tree-shaken instance in `lib/echarts.ts`
+(register new chart/component types there). Time-bucketed charts should use `BucketChart`; canvas
+can't resolve CSS variables, so use `resolveCssColor` and `useIsDarkMode`. Escape user-supplied
+strings (hostnames, tags) in tooltip HTML with `escapeHtml`.
 
 ### Kumo-UI Patterns
 
