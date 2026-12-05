@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@cloudflare/kumo';
 import { XIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
-import type { TopStats, LogFilter } from '../types';
+import type { TopStats, LogFilter, Stats } from '../types';
 import { SEVERITY_LEVELS } from '../types';
 import { useIsMobile } from '../hooks/useMediaQuery';
+import { Sparkline } from './Sparkline';
 
 interface StatsSidebarProps {
   topStats: TopStats | null;
@@ -11,6 +12,8 @@ interface StatsSidebarProps {
   open: boolean;
   onClose: () => void;
   onFilterBy: (filter: Partial<LogFilter>) => void;
+  /** Per-hostname histograms, used to draw a trend next to each hostname. */
+  statsByHostname?: Record<string, Stats>;
 }
 
 interface StatItemProps {
@@ -19,9 +22,10 @@ interface StatItemProps {
   maxCount: number;
   onFilter: () => void;
   color?: string;
+  trend?: React.ReactNode;
 }
 
-function StatItem({ label, count, maxCount, onFilter, color }: StatItemProps) {
+function StatItem({ label, count, maxCount, onFilter, color, trend }: StatItemProps) {
   const percentage = maxCount > 0 ? (count / maxCount) * 100 : 0;
   
   return (
@@ -46,6 +50,7 @@ function StatItem({ label, count, maxCount, onFilter, color }: StatItemProps) {
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-kumo-default truncate">{label}</span>
+          {trend && <div className="w-16 shrink-0 ml-auto">{trend}</div>}
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-kumo-subtle tabular-nums">
               {count.toLocaleString()}
@@ -88,7 +93,7 @@ function StatSection({ title, children }: StatSectionProps) {
   );
 }
 
-export function StatsSidebar({ topStats, loading, open, onClose, onFilterBy }: StatsSidebarProps) {
+export function StatsSidebar({ topStats, loading, open, onClose, onFilterBy, statsByHostname }: StatsSidebarProps) {
   const isMobile = useIsMobile();
 
   // Track mount state for animation
@@ -135,6 +140,20 @@ export function StatsSidebar({ topStats, loading, open, onClose, onFilterBy }: S
   const maxTagCount = topStats?.tags?.[0]?.count || 1;
   const maxClientCount = topStats?.clients?.[0]?.count || 1;
   const maxSeverityCount = topStats?.severities?.[0]?.count || 1;
+
+  const trendCounts = useMemo(() => {
+    const result: Record<string, number[]> = {};
+    for (const [hostname, stats] of Object.entries(statsByHostname ?? {})) {
+      if (stats.histogram.length > 0) result[hostname] = stats.histogram.map(b => b.count);
+    }
+    return result;
+  }, [statsByHostname]);
+
+  const hostnameTrend = (hostname: string) => {
+    const counts = trendCounts[hostname];
+    if (!counts) return null;
+    return <Sparkline counts={counts} bucketMinutes={statsByHostname![hostname].bucketMinutes} />;
+  };
 
   const content = (
     <>
@@ -201,6 +220,7 @@ export function StatsSidebar({ topStats, loading, open, onClose, onFilterBy }: S
                     count={item.count}
                     maxCount={maxHostnameCount}
                     onFilter={() => handleHostnameFilter(item.value)}
+                    trend={hostnameTrend(item.value)}
                   />
                 ))}
               </StatSection>

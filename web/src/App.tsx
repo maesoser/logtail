@@ -308,6 +308,7 @@ function App() {
             open={statsSidebarOpen}
             onClose={() => setStatsSidebarOpen(false)}
             onFilterBy={handleQuickFilter}
+            statsByHostname={statsByHostname}
           />
         ) : (
           <div className={`overflow-hidden transition-all duration-200 ${statsSidebarOpen ? 'w-72' : 'w-0'}`}>
@@ -317,6 +318,7 @@ function App() {
               open={statsSidebarOpen}
               onClose={() => setStatsSidebarOpen(false)}
               onFilterBy={handleQuickFilter}
+              statsByHostname={statsByHostname}
             />
           </div>
         )}
