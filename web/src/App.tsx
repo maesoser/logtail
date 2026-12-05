@@ -11,6 +11,7 @@ import {
 import { useLogs, useWebSocket } from './hooks/useLogs';
 import { useStats, useUniqueValues } from './hooks/useStats';
 import { useTopStats } from './hooks/useTopStats';
+import { useSeverityCounts } from './hooks/useSeverityCounts';
 import { useHealth } from './hooks/useHealth';
 import { useHostnameStats } from './hooks/useHostnameStats';
 import { useDarkMode } from './hooks/useDarkMode';
@@ -60,6 +61,7 @@ function App() {
   const { data: logsData, loading: logsLoading, refetch: refetchLogs } = useLogs(filter);
   const { stats, refetch: refetchStats } = useStats(10000, filter, timeRange);
   const { data: topStats, loading: topStatsLoading, refetch: refetchTopStats, triggerRefetch: triggerTopStatsRefetch } = useTopStats(filter, timeRange);
+  const { counts: severityCounts, refetch: refetchSeverityCounts, triggerRefetch: triggerSeverityCountsRefetch } = useSeverityCounts(filter, timeRange);
   
   // Health data (for insights panel)
   const { data: health, loading: healthLoading } = useHealth(10000);
@@ -90,7 +92,8 @@ function App() {
   // rather than applying the server-pushed unfiltered payload directly.
   const handleTopStatsUpdate = useCallback(() => {
     triggerTopStatsRefetch();
-  }, [triggerTopStatsRefetch]);
+    triggerSeverityCountsRefetch();
+  }, [triggerTopStatsRefetch, triggerSeverityCountsRefetch]);
   
   // WebSocket connection
   const { connected } = useWebSocket({ 
@@ -133,7 +136,17 @@ function App() {
     refetchLogs();
     refetchStats();
     refetchTopStats();
-  }, [refetchLogs, refetchStats, refetchTopStats]);
+    refetchSeverityCounts();
+  }, [refetchLogs, refetchStats, refetchTopStats, refetchSeverityCounts]);
+  
+  // Toggle a single severity level from the histogram's severity chips
+  const handleSeverityToggle = useCallback((level: number) => {
+    const current = filter.severity ?? [];
+    const next = current.includes(level)
+      ? current.filter(l => l !== level)
+      : [...current, level].sort((a, b) => a - b);
+    handleFilterChange({ ...filter, severity: next.length > 0 ? next : undefined, page: 1 });
+  }, [filter, handleFilterChange]);
   
   // Handle histogram bucket click to filter by time range
   const handleHistogramBucketClick = useCallback((from: string, to: string) => {
@@ -251,6 +264,9 @@ function App() {
                 timeRange={timeRange}
                 onTimeRangeChange={setTimeRange}
                 onBucketClick={handleHistogramBucketClick}
+                severityCounts={severityCounts}
+                selectedSeverities={filter.severity}
+                onSeverityToggle={handleSeverityToggle}
               />
           )}
 

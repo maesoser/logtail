@@ -14,6 +14,10 @@ interface ActivityHistogramProps {
   onTimeRangeChange: (range: TimeRange) => void;
   onBucketClick?: (from: string, to: string) => void;
   height?: number;
+  /** Log counts per severity level, ignoring the severity filter. Enables interactive chips. */
+  severityCounts?: Record<number, number>;
+  selectedSeverities?: number[];
+  onSeverityToggle?: (level: number) => void;
   /** Hide the time-range tabs and peak label (e.g. when the parent provides its own shared selector) */
   hideControls?: boolean;
 }
@@ -58,6 +62,9 @@ export function ActivityHistogram({
   timeRange,
   onTimeRangeChange,
   onBucketClick,
+  severityCounts,
+  selectedSeverities,
+  onSeverityToggle,
   height = 140,
   hideControls = false,
 }: ActivityHistogramProps) {
@@ -76,6 +83,16 @@ export function ActivityHistogram({
     }
     return { maxCount: max, presentSeverities: SEVERITY_ORDER.filter(s => present.has(s)) };
   }, [data]);
+
+  // With interactive chips, list every level that has logs (or is selected) under the
+  // current filters; otherwise fall back to the levels visible in the chart.
+  const legendSeverities = useMemo(() => {
+    if (!onSeverityToggle) return presentSeverities;
+    return SEVERITY_ORDER.filter(s => {
+      const level = SEVERITY_NAME_TO_LEVEL[s];
+      return (severityCounts?.[level] ?? 0) > 0 || (selectedSeverities?.includes(level) ?? false);
+    });
+  }, [onSeverityToggle, presentSeverities, severityCounts, selectedSeverities]);
 
   const series = useMemo<BucketSeries[]>(
     () => SEVERITY_ORDER.map(severity => ({
@@ -116,16 +133,43 @@ export function ActivityHistogram({
         />
 
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-2">
-          <div className="flex flex-wrap gap-3 text-xs">
-            {presentSeverities.map(severity => (
-              <div key={severity} className="flex items-center gap-1">
-                <div
-                  className="w-3 h-3 rounded-sm"
-                  style={{ backgroundColor: SEVERITY_LEVELS[SEVERITY_NAME_TO_LEVEL[severity]].color }}
-                />
-                <span className="text-kumo-subtle capitalize">{severity}</span>
-              </div>
-            ))}
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {legendSeverities.map(severity => {
+              const level = SEVERITY_NAME_TO_LEVEL[severity];
+              const color = SEVERITY_LEVELS[level].color;
+              const swatch = <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: color }} />;
+
+              if (!onSeverityToggle) {
+                return (
+                  <span key={severity} className="flex items-center gap-1 px-1">
+                    {swatch}
+                    <span className="text-kumo-subtle capitalize">{severity}</span>
+                  </span>
+                );
+              }
+
+              const selected = selectedSeverities?.includes(level) ?? false;
+              const dimmed = (selectedSeverities?.length ?? 0) > 0 && !selected;
+              const count = severityCounts?.[level] ?? 0;
+              return (
+                <button
+                  key={severity}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onSeverityToggle(level)}
+                  title={`${selected ? 'Remove' : 'Filter by'} ${severity}`}
+                  className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-kumo-brand bg-kumo-tint text-kumo-default'
+                      : 'border-kumo-line hover:bg-kumo-tint text-kumo-subtle'
+                  } ${dimmed ? 'opacity-60 hover:opacity-100' : ''}`}
+                >
+                  {swatch}
+                  <span className="capitalize">{severity}</span>
+                  <span className="tabular-nums text-kumo-default">{count.toLocaleString()}</span>
+                </button>
+              );
+            })}
           </div>
           <div className="text-xs text-kumo-subtle shrink-0">
             <span>{formatTimeRangeLabel(timeRange)}</span>
