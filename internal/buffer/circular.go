@@ -535,6 +535,15 @@ func (b *CircularBuffer) GetStats(filter *models.LogFilter, histConfig models.Hi
 	alignedNow := alignToBucket(now, bucketMinutes)
 	intervalBuckets := make(map[int]*severityBucket) // interval offset -> bucket data
 
+	// Optional per-hostname breakdown (interval offset -> hostname -> count)
+	groupHostnames := histConfig.TopHostnames > 0
+	var hostBuckets map[int]map[string]int
+	var hostTotals map[string]int
+	if groupHostnames {
+		hostBuckets = make(map[int]map[string]int)
+		hostTotals = make(map[string]int)
+	}
+
 	// Find oldest and newest timestamps and build histogram
 	var oldest, newest *time.Time
 
@@ -576,6 +585,36 @@ func (b *CircularBuffer) GetStats(filter *models.LogFilter, histConfig models.Hi
 			if entry.Severity >= 0 && entry.Severity <= 7 {
 				intervalBuckets[intervalsAgo].bySeverity[entry.Severity]++
 			}
+			if groupHostnames {
+				if hostBuckets[intervalsAgo] == nil {
+					hostBuckets[intervalsAgo] = make(map[string]int)
+				}
+				hostBuckets[intervalsAgo][entry.Hostname]++
+				hostTotals[entry.Hostname]++
+			}
+		}
+	}
+
+	// Pick the busiest hostnames in the window (ties broken by name for stable output)
+	var topHostnames map[string]struct{}
+	if groupHostnames {
+		names := make([]string, 0, len(hostTotals))
+		for name := range hostTotals {
+			names = append(names, name)
+		}
+		sort.Slice(names, func(i, j int) bool {
+			if hostTotals[names[i]] != hostTotals[names[j]] {
+				return hostTotals[names[i]] > hostTotals[names[j]]
+			}
+			return names[i] < names[j]
+		})
+		if len(names) > histConfig.TopHostnames {
+			names = names[:histConfig.TopHostnames]
+		}
+		stats.Hostnames = names
+		topHostnames = make(map[string]struct{}, len(names))
+		for _, name := range names {
+			topHostnames[name] = struct{}{}
 		}
 	}
 
@@ -604,6 +643,17 @@ func (b *CircularBuffer) GetStats(filter *models.LogFilter, histConfig models.Hi
 				Notice:    bucket.bySeverity[5],
 				Info:      bucket.bySeverity[6],
 				Debug:     bucket.bySeverity[7],
+			}
+		}
+		if groupHostnames {
+			for hostname, count := range hostBuckets[i] {
+				if _, ok := topHostnames[hostname]; !ok {
+					continue
+				}
+				if histBucket.ByHostname == nil {
+					histBucket.ByHostname = make(map[string]int)
+				}
+				histBucket.ByHostname[hostname] = count
 			}
 		}
 		stats.Histogram[i] = histBucket

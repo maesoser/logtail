@@ -658,3 +658,98 @@ func TestGetStats_TimestampsRespectFilter(t *testing.T) {
 		t.Errorf("filtered: expected NewestTimestamp %v, got %v", recent, *filtered.NewestTimestamp)
 	}
 }
+
+func TestGetStats_GroupByHostname(t *testing.T) {
+	buf := New(10 * 1024 * 1024)
+	now := time.Now().UTC()
+
+	add := func(host string, ago time.Duration, n int) {
+		for i := 0; i < n; i++ {
+			buf.Add(models.LogEntry{Hostname: host, Timestamp: now.Add(-ago), Content: "msg", Severity: 6})
+		}
+	}
+	add("web-1", 25*time.Minute, 5)
+	add("web-1", 5*time.Minute, 3)
+	add("web-2", 5*time.Minute, 4)
+	add("db-1", 25*time.Minute, 2)
+	add("cron", 5*time.Minute, 1)
+
+	t.Run("disabled by default", func(t *testing.T) {
+		stats := buf.GetStats(nil, models.HistogramConfig24h)
+		if len(stats.Hostnames) != 0 {
+			t.Errorf("expected no hostnames without grouping, got %v", stats.Hostnames)
+		}
+		for _, b := range stats.Histogram {
+			if b.ByHostname != nil {
+				t.Fatalf("expected nil ByHostname without grouping, got %v", b.ByHostname)
+			}
+		}
+	})
+
+	t.Run("lists hostnames busiest first with ties broken by name", func(t *testing.T) {
+		cfg := models.HistogramConfig24h
+		cfg.TopHostnames = 10
+		stats := buf.GetStats(nil, cfg)
+		want := []string{"web-1", "web-2", "db-1", "cron"} // 8, 4, 2, 1
+		if len(stats.Hostnames) != len(want) {
+			t.Fatalf("expected %v, got %v", want, stats.Hostnames)
+		}
+		for i := range want {
+			if stats.Hostnames[i] != want[i] {
+				t.Fatalf("expected %v, got %v", want, stats.Hostnames)
+			}
+		}
+	})
+
+	t.Run("per-bucket counts add up to the bucket total", func(t *testing.T) {
+		cfg := models.HistogramConfig24h
+		cfg.TopHostnames = 10
+		stats := buf.GetStats(nil, cfg)
+		totals := map[string]int{}
+		for _, b := range stats.Histogram {
+			sum := 0
+			for host, n := range b.ByHostname {
+				sum += n
+				totals[host] += n
+			}
+			if sum != b.Count {
+				t.Errorf("bucket %s: hostnames sum to %d, bucket count is %d", b.Hour, sum, b.Count)
+			}
+		}
+		if totals["web-1"] != 8 || totals["web-2"] != 4 || totals["db-1"] != 2 || totals["cron"] != 1 {
+			t.Errorf("unexpected per-host totals: %v", totals)
+		}
+	})
+
+	t.Run("only the top N hostnames are broken out", func(t *testing.T) {
+		cfg := models.HistogramConfig24h
+		cfg.TopHostnames = 2
+		stats := buf.GetStats(nil, cfg)
+		if len(stats.Hostnames) != 2 || stats.Hostnames[0] != "web-1" || stats.Hostnames[1] != "web-2" {
+			t.Fatalf("expected [web-1 web-2], got %v", stats.Hostnames)
+		}
+		var remainder int
+		for _, b := range stats.Histogram {
+			sum := 0
+			for host, n := range b.ByHostname {
+				if host != "web-1" && host != "web-2" {
+					t.Errorf("unexpected hostname %q in ByHostname", host)
+				}
+				sum += n
+			}
+			remainder += b.Count - sum
+		}
+		if remainder != 3 { // db-1 (2) + cron (1) fall into "other"
+			t.Errorf("expected remainder 3 for non-top hostnames, got %d", remainder)
+		}
+	})
+
+	t.Run("respects filters", func(t *testing.T) {
+		cfg := models.HistogramConfig24h
+		cfg.TopHostnames = 10
+		stats := buf.GetStats(&models.LogFilter{Hostname: []string{"db-1"}}, cfg)
+		if len(stats.Hostnames) != 1 || stats.Hostnames[0] != "db-1" {
+			t.Errorf("expected only db-1, got %v", stats.Hostnames)
+		}
+	})
+}

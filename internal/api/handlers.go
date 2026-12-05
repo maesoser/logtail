@@ -431,8 +431,15 @@ func (h *Handlers) HandleGetLogs(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(result)
 }
 
+const (
+	defaultGroupLimit = 10
+	maxGroupLimit     = 20
+)
+
 // HandleGetStats handles GET /api/stats
-// Accepts optional "range" query parameter: "8h", "24h", or "5d" (default: "24h")
+// Accepts optional "range" query parameter: "8h", "24h", "5d" or "21d" (default: "24h"),
+// the usual log filters, and "groupBy=hostname" (with optional "groupLimit") to also
+// break each bucket down by the busiest hostnames.
 func (h *Handlers) HandleGetStats(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 
@@ -470,6 +477,26 @@ func (h *Handlers) HandleGetStats(w http.ResponseWriter, r *http.Request) {
 
 	// Parse histogram range preset (8h, 24h, 5d) - default to 24h
 	histConfig := models.GetHistogramConfig(query.Get("range"))
+
+	// Optional hostname grouping: groupBy=hostname adds a per-bucket breakdown for
+	// the busiest hostnames (groupLimit, default 10, max 20).
+	switch groupBy := query.Get("groupBy"); groupBy {
+	case "":
+	case "hostname":
+		limit := defaultGroupLimit
+		if raw := query.Get("groupLimit"); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 {
+				http.Error(w, "invalid groupLimit: must be a positive integer", http.StatusBadRequest)
+				return
+			}
+			limit = min(n, maxGroupLimit)
+		}
+		histConfig.TopHostnames = limit
+	default:
+		http.Error(w, "invalid groupBy: supported values are \"hostname\"", http.StatusBadRequest)
+		return
+	}
 
 	stats := h.Buffer.GetStats(&filter, histConfig)
 

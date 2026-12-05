@@ -248,6 +248,11 @@ type HistogramBucket struct {
 	Hour       string         `json:"hour"`
 	Count      int            `json:"count"`
 	BySeverity SeverityCounts `json:"bySeverity"`
+	// ByHostname holds per-hostname counts for the busiest hostnames listed in
+	// Stats.Hostnames. Entries from other hostnames are not included, so the
+	// remainder is Count minus the sum of these values. Only set when hostname
+	// grouping was requested.
+	ByHostname map[string]int `json:"byHostname,omitempty"`
 }
 
 // Stats contains buffer statistics and histogram data
@@ -259,6 +264,9 @@ type Stats struct {
 	NewestTimestamp *time.Time        `json:"newestTimestamp,omitempty"`
 	Histogram       []HistogramBucket `json:"histogram"`
 	BucketMinutes   int               `json:"bucketMinutes"` // Size of each histogram bucket in minutes
+	// Hostnames lists the busiest hostnames in the histogram window, most active
+	// first. Only set when hostname grouping was requested.
+	Hostnames []string `json:"hostnames,omitempty"`
 }
 
 // HistogramConfig defines the time range and bucket size for histogram generation
@@ -266,6 +274,9 @@ type HistogramConfig struct {
 	TotalMinutes  int    // Total time range in minutes
 	BucketMinutes int    // Size of each bucket in minutes
 	LabelFormat   string // Go time format string for bucket labels (e.g. "15:04" or "01/02 15")
+	// TopHostnames, when greater than zero, also breaks each bucket down by the
+	// N busiest hostnames in the window (see HistogramBucket.ByHostname).
+	TopHostnames int
 }
 
 // Predefined histogram configurations
