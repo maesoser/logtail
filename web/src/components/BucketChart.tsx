@@ -32,6 +32,8 @@ interface BucketChartProps {
   tooltipExtra?: (index: number) => string;
 }
 
+const REPLACE_OPTIONS = { notMerge: true, lazyUpdate: true };
+
 const defaultFormatValue = (v: number) => v.toLocaleString();
 
 export function BucketChart({
@@ -181,5 +183,16 @@ export function BucketChart({
     };
   }, [onBucketClick, starts, bucketMs, isDark]);
 
-  return <Chart ref={chartRef} echarts={echarts} isDarkMode={isDark} options={options} height={height} />;
+  // Replace rather than merge options: series come and go (e.g. switching between
+  // severity and hostname), and merging would leave the old series on screen.
+  return (
+    <Chart
+      ref={chartRef}
+      echarts={echarts}
+      isDarkMode={isDark}
+      options={options}
+      optionUpdateBehavior={REPLACE_OPTIONS}
+      height={height}
+    />
+  );
 }
