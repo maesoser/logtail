@@ -12,8 +12,10 @@ import {
   FunnelIcon, 
   GearIcon,
   ArrowsCounterClockwiseIcon,
+  PlugsConnectedIcon,
 } from '@phosphor-icons/react';
 import type { ColumnConfig } from '../types';
+import { McpIntegration } from './McpIntegration';
 
 // Config from the backend
 interface BackendConfig {
@@ -45,7 +47,7 @@ interface SettingsProps {
   onResetColumns?: () => void;
 }
 
-type TabId = 'columns' | 'server' | 'auth' | 'exclusions' | 'reclassify';
+type TabId = 'columns' | 'server' | 'auth' | 'exclusions' | 'reclassify' | 'integrations';
 
 export function Settings({
   columns,
@@ -305,6 +307,7 @@ export function Settings({
     { id: 'auth', label: 'Auth', icon: <ShieldCheckIcon size={16} /> },
     { id: 'exclusions', label: 'Exclusions', icon: <FunnelIcon size={16} /> },
     { id: 'reclassify', label: 'Reclassify', icon: <ArrowsCounterClockwiseIcon size={16} /> },
+    { id: 'integrations', label: 'Integrations', icon: <PlugsConnectedIcon size={16} /> },
   ];
 
   return (
@@ -379,6 +382,9 @@ export function Settings({
             </div>
           ) : (
             <>
+              {/* Integrations Tab */}
+              {activeTab === 'integrations' && <McpIntegration />}
+
               {/* Columns Tab */}
               {activeTab === 'columns' && (
                 <div>
