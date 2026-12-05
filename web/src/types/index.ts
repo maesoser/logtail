@@ -117,11 +117,22 @@ export interface TopStats {
 }
 
 // Latency statistics from /health
+export interface RecentLatency {
+  windowSeconds: number;  // Time actually covered by the samples
+  count: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  maxMs: number;
+}
+
 export interface LatencyStats {
+  // Lifetime figures (whole milliseconds, since the server started)
   count: number;
   avgMs: number;
   minMs: number;
   maxMs: number;
+  recent?: RecentLatency;
 }
 
 // Health data from /health endpoint

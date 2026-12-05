@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from 'react';
 import { Button } from '@cloudflare/kumo';
-import type { HealthData, Stats, TimeRange } from '../types';
+import type { HealthData, LatencyStats, Stats, TimeRange } from '../types';
 import { SEVERITY_LEVELS } from '../types';
-import { formatBytes, formatRetention } from '@/lib/format';
+import { formatBytes, formatMs, formatRetention, formatWindow } from '@/lib/format';
 import { summarizeThroughput } from '@/lib/throughput';
 import { computeBucketStarts } from '@/lib/chartUtils';
 import { BucketChart, type BucketSeries } from './BucketChart';
@@ -147,6 +147,46 @@ function RatePopover({ stats }: { stats: Stats }) {
   );
 }
 
+function LatencyPopover({ title, stats, note }: { title: string; stats: LatencyStats; note?: string }) {
+  const recent = stats.recent;
+  return (
+    <div className="space-y-3">
+      <PopoverTitle>{title}</PopoverTitle>
+      {recent && recent.count > 0 ? (
+        <div className="space-y-2">
+          <div className="text-xs text-kumo-subtle">
+            Last {formatWindow(recent.windowSeconds)} · {recent.count.toLocaleString()} {recent.count === 1 ? 'request' : 'requests'}
+          </div>
+          <div className="grid grid-cols-4 gap-3">
+            <Tile label="Avg" value={formatMs(recent.avgMs)} />
+            <Tile label="p50" value={formatMs(recent.p50Ms)} />
+            <Tile label="p95" value={formatMs(recent.p95Ms)} />
+            <Tile label="Max" value={formatMs(recent.maxMs)} />
+          </div>
+        </div>
+      ) : (
+        <div className="text-xs text-kumo-subtle">No requests in the last {formatWindow(recent?.windowSeconds ?? 300)}.</div>
+      )}
+      <div className="space-y-2 pt-3 border-t border-kumo-line">
+        <div className="text-xs text-kumo-subtle">Since server start · {stats.count.toLocaleString()} requests</div>
+        <div className="grid grid-cols-3 gap-3">
+          <Tile label="Avg" value={`${stats.avgMs}ms`} />
+          <Tile label="Min" value={`${stats.minMs}ms`} />
+          <Tile label="Max" value={`${stats.maxMs}ms`} />
+        </div>
+      </div>
+      {note && <div className="text-xs text-kumo-subtle">{note}</div>}
+    </div>
+  );
+}
+
+function latencyValue(stats: LatencyStats | undefined): { value: string; sub: string } {
+  if (!stats) return { value: '—', sub: 'p95' };
+  if (stats.recent && stats.recent.count > 0) return { value: formatMs(stats.recent.p95Ms), sub: 'p95' };
+  if (stats.count > 0) return { value: `${stats.avgMs}ms`, sub: 'avg' };
+  return { value: '—', sub: 'p95' };
+}
+
 function ErrorsPopover({
   severityCounts,
   timeRange,
@@ -189,6 +229,8 @@ export function StatsStrip({ health, stats, severityCounts, timeRange, onShowErr
     const retentionFull = formatRetention(stats?.oldestTimestamp ?? null, stats?.newestTimestamp ?? null);
 
     return {
+      ingest: latencyValue(health?.latency.ingest),
+      query: latencyValue(health?.latency.query),
       entries: health ? health.bufferCount.toLocaleString() : '—',
       bufferPct: total > 0 ? `${((used / total) * 100).toFixed(1)}%` : '—',
       bufferSub: total > 0 ? `${formatBytes(used)} / ${formatBytes(total)}` : undefined,
@@ -217,6 +259,24 @@ export function StatsStrip({ health, stats, severityCounts, timeRange, onShowErr
         value={summary.rate}
         sub="logs/min"
         popover={stats && stats.histogram.length > 0 ? <RatePopover stats={stats} /> : undefined}
+        popoverClassName="w-80"
+      />
+      <Divider />
+      <Stat
+        label="Ingest"
+        value={summary.ingest.value}
+        sub={summary.ingest.sub}
+        popover={health ? <LatencyPopover title="Ingest latency" stats={health.latency.ingest} /> : undefined}
+        popoverClassName="w-80"
+      />
+      <Divider />
+      <Stat
+        label="Query"
+        value={summary.query.value}
+        sub={summary.query.sub}
+        popover={health ? (
+          <LatencyPopover title="Query latency" stats={health.latency.query} note="Includes the dashboard's own requests." />
+        ) : undefined}
         popoverClassName="w-80"
       />
       <Divider />

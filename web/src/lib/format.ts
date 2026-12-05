@@ -16,3 +16,12 @@ export function formatRetention(oldest: string | null, newest: string | null): s
   const diffDays = diffHours / 24;
   return `${diffDays.toFixed(1)} days stored`;
 }
+
+// Latency in ms: one decimal below 10ms (sub-millisecond requests are common), whole numbers above.
+export function formatMs(ms: number): string {
+  return ms < 10 ? `${+ms.toFixed(1)}ms` : `${Math.round(ms)}ms`;
+}
+
+export function formatWindow(seconds: number): string {
+  return seconds < 90 ? `${seconds}s` : `${Math.round(seconds / 60)} min`;
+}
