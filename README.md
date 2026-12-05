@@ -47,10 +47,10 @@ docker run -p 8080:8080 logtail
 |--------|------|-------------|
 | POST | `/ingest` | Accept gzip-compressed JSONL logs |
 | GET | `/api/logs` | Paginated, filterable log queries |
-| GET | `/api/stats` | 24-hour histogram and buffer stats |
+| GET | `/api/stats` | Histogram and buffer stats (`range`, filters, `groupBy=hostname`) |
 | GET | `/api/values?field=X` | Unique values for filter dropdowns |
 | GET | `/ws` | WebSocket for real-time streaming |
-| GET | `/health` | Health check with buffer stats |
+| GET | `/health` | Health check with buffer stats and ingest/query latency (lifetime and last 5 minutes) |
 
 ## Log Schema
 
