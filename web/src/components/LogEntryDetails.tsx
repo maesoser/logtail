@@ -166,7 +166,8 @@ export function LogEntryDetails({
             )}
           </Button>
         </div>
-        {footerHint && <div className="text-xs text-kumo-inactive">{footerHint}</div>}
+        {/* Keyboard hints are noise in narrow (touch) layouts */}
+        {footerHint && <div className="hidden @lg:block text-xs text-kumo-inactive">{footerHint}</div>}
       </div>
     </div>
   );
