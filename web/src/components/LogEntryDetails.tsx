@@ -42,7 +42,7 @@ function DetailField({ label, value, onFilter }: { label: string; value: string;
 }
 
 // Everything about one log entry: where it came from, when, the formatted content,
-// and one-click filters. Adapts to its container width (drawer or inline row).
+// and one-click filters. Adapts to its container width (inline row, or any narrower container).
 export function LogEntryDetails({
   entry,
   searchTerm,
