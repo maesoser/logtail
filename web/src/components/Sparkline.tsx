@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { Chart, ChartPalette, type KumoChartOption } from '@cloudflare/kumo';
+import { Chart, type KumoChartOption } from '@cloudflare/kumo';
 import { echarts } from '@/lib/echarts';
 import { useIsDarkMode } from '@/hooks/useIsDarkMode';
-import { computeBucketStarts, formatClock } from '@/lib/chartUtils';
+import { computeBucketStarts, formatClock, resolveCssColor } from '@/lib/chartUtils';
 
 interface SparklineProps {
   /** One count per bucket, oldest first. */
@@ -15,7 +15,8 @@ export function Sparkline({ counts, bucketMinutes, height = 20 }: SparklineProps
   const isDark = useIsDarkMode();
 
   const options = useMemo<KumoChartOption>(() => {
-    const color = ChartPalette.categorical(0, isDark);
+    // Brand color, matching the sidebar's bars and the rest of the theme
+    const color = resolveCssColor('var(--color-kumo-brand)', isDark ? '#B8956A' : '#9C7A50');
     const starts = computeBucketStarts(counts.length, bucketMinutes);
     return {
       animation: false,

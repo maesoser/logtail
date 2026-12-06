@@ -31,10 +31,18 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-// Canvas charts can't resolve CSS variables, so read the computed color.
+// Canvas charts can't resolve CSS variables, so read the computed color. A probe
+// element is used (rather than reading the variable's text) so values such as
+// light-dark(...) resolve to the color for the active theme.
 export function resolveCssColor(cssVar: string, fallback: string): string {
   const match = /^var\((--[^),\s]+)/.exec(cssVar);
   if (!match) return cssVar;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim();
-  return value || fallback;
+  if (!getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim()) return fallback;
+
+  const probe = document.createElement('span');
+  probe.style.color = cssVar;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved || fallback;
 }
