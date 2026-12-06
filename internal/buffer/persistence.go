@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync/atomic"
 	"time"
 
@@ -128,6 +129,17 @@ func (b *CircularBuffer) restoreFromSnapshot(snapshot Snapshot) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	// Snapshots written before the buffer kept strict timestamp order (or that picked
+	// up a mis-stamped entry) may be out of order. Normalize once so that eviction,
+	// which works from the tail, and the statistics see entries in time order.
+	if !sort.SliceIsSorted(snapshot.Entries, func(i, j int) bool {
+		return snapshot.Entries[i].Timestamp.Before(snapshot.Entries[j].Timestamp)
+	}) {
+		sort.SliceStable(snapshot.Entries, func(i, j int) bool {
+			return snapshot.Entries[i].Timestamp.Before(snapshot.Entries[j].Timestamp)
+		})
+	}
+
 	// Calculate total size and find entries that fit
 	var totalSize int64
 	startIdx := 0
@@ -178,6 +190,15 @@ func (b *CircularBuffer) restoreFromSnapshot(snapshot Snapshot) error {
 
 	// Restore ID sequence
 	atomic.StoreUint64(&b.idSeq, snapshot.IDSeq)
+
+	// Apply the retention window now rather than waiting for the next Add or the
+	// periodic eviction, so expired entries never show up after a restart.
+	if b.retentionDuration > 0 {
+		cutoff := time.Now().Add(-b.retentionDuration)
+		for b.count > 0 && b.entries[b.tail].Timestamp.Before(cutoff) {
+			b.evictOldest()
+		}
+	}
 
 	return nil
 }

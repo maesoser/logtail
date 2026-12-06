@@ -305,50 +305,24 @@ func TestCircularBuffer_OutOfOrderBeyondWindow(t *testing.T) {
 
 	now := time.Now()
 
-	// Add an entry at "now"
-	buf.Add(models.LogEntry{
-		Client:    "test",
-		Timestamp: now,
-		Content:   "current",
-	})
-
-	// Add an entry 20 minutes ago (within window) - should be reordered
-	buf.Add(models.LogEntry{
-		Client:    "test",
-		Timestamp: now.Add(-20 * time.Minute),
-		Content:   "20min-ago",
-	})
-
-	// Add an entry 2 hours ago (outside window) - should NOT be reordered
-	buf.Add(models.LogEntry{
-		Client:    "test",
-		Timestamp: now.Add(-2 * time.Hour),
-		Content:   "2hours-ago",
-	})
+	buf.Add(models.LogEntry{Client: "test", Timestamp: now, Content: "current"})
+	// Within the window: reordered
+	buf.Add(models.LogEntry{Client: "test", Timestamp: now.Add(-20 * time.Minute), Content: "20min-ago"})
+	// Beyond the window: still placed at its sorted position (cheap here), so the
+	// oldest entry stays at the tail where eviction expects it
+	buf.Add(models.LogEntry{Client: "test", Timestamp: now.Add(-2 * time.Hour), Content: "2hours-ago"})
 
 	result := buf.Query(models.LogFilter{})
 	if result.TotalCount != 3 {
 		t.Fatalf("expected 3 entries, got %d", result.TotalCount)
 	}
 
-	// Newest should be "current", then "2hours-ago" (appended, not reordered),
-	// then "20min-ago" (reordered to its correct position)
-	// Actually, let's verify the actual positions:
-	// Buffer order after insertions:
-	// 1. Add "current" at now -> buffer: [current]
-	// 2. Add "20min-ago" -> within window, inserted before "current" -> buffer: [20min-ago, current]
-	// 3. Add "2hours-ago" -> outside window, appended -> buffer: [20min-ago, current, 2hours-ago]
-	// Query returns newest-first by iteration order (head to tail)
-
-	// The "2hours-ago" was appended at head, so it appears newest in query
-	if result.Entries[0].Content != "2hours-ago" {
-		t.Errorf("expected newest entry to be '2hours-ago' (appended), got '%s'", result.Entries[0].Content)
-	}
-	if result.Entries[1].Content != "current" {
-		t.Errorf("expected middle entry to be 'current', got '%s'", result.Entries[1].Content)
-	}
-	if result.Entries[2].Content != "20min-ago" {
-		t.Errorf("expected oldest entry to be '20min-ago', got '%s'", result.Entries[2].Content)
+	// Query returns newest first
+	want := []string{"current", "20min-ago", "2hours-ago"}
+	for i, expected := range want {
+		if result.Entries[i].Content != expected {
+			t.Errorf("entry %d: expected '%s', got '%s'", i, expected, result.Entries[i].Content)
+		}
 	}
 }
 

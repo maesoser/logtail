@@ -11,6 +11,14 @@ import (
 	"github.com/logtail/logtail/internal/models"
 )
 
+// maxOutOfWindowShift bounds how many entries may be moved to insert one entry
+// that is older than the reorder window. Inserting near either end of the buffer
+// (for example an entry with a wildly wrong timestamp, which belongs at the very
+// front) is always cheap; a mid-buffer insert into a huge buffer is not, and falls
+// back to appending so a burst of backfilled logs cannot stall ingestion.
+// It is a variable so tests can lower it.
+var maxOutOfWindowShift = 50_000
+
 const (
 	// DefaultMaxSizeBytes is the default maximum buffer size (100 MB)
 	DefaultMaxSizeBytes = 100 * 1024 * 1024
@@ -51,9 +59,10 @@ func New(maxSizeBytes int64) *CircularBuffer {
 }
 
 // NewWithReorderWindow creates a new circular buffer with custom reorder window.
-// The reorder window determines how far back in time we look when inserting
-// out-of-order log entries. Logs within this window will be inserted in
-// timestamp-sorted order; logs older than the window are appended at the end.
+// The reorder window is how far back from now an out-of-order entry is always
+// placed at its sorted position. Entries older than the window are also placed
+// at their sorted position as long as that is cheap (see maxOutOfWindowShift);
+// otherwise they are appended at the end. A window of 0 disables reordering.
 func NewWithReorderWindow(maxSizeBytes int64, reorderWindow time.Duration) *CircularBuffer {
 	return NewWithOptions(maxSizeBytes, reorderWindow, 0)
 }
@@ -158,9 +167,9 @@ func (b *CircularBuffer) Stop() {
 	}
 }
 
-// Add adds a new log entry to the buffer, inserting it in timestamp order
-// within the reorder window. Entries newer than the newest entry or older
-// than the reorder window are appended at the end.
+// Add adds a new log entry to the buffer, inserting it in timestamp order so
+// that the oldest entry is always at the tail (see findInsertPosition for the
+// cases where an old entry is appended instead).
 func (b *CircularBuffer) Add(entry models.LogEntry) models.LogEntry {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -268,95 +277,85 @@ func (b *CircularBuffer) grow() {
 	b.capacity = newCapacity
 }
 
-// findInsertPosition finds the correct position to insert an entry based on timestamp.
-// It searches within the reorder window using binary search and returns the logical
-// index (0 = oldest, count-1 = newest) where the entry should be inserted.
-// Returns count if the entry should be appended at the end (newest position).
+// findInsertPosition returns the logical index (0 = oldest, count = after the
+// newest) at which an entry with the given timestamp belongs.
+//
+// The buffer is kept sorted by timestamp so that eviction, which always works from
+// the tail, removes the oldest entries by time and the table and statistics are in
+// time order. Entries equal to an existing timestamp go after it (arrival order).
+//
+// Entries at or after the newest timestamp are appended. Entries older than the
+// reorder window get their exact slot only when shifting is cheap (at most
+// maxOutOfWindowShift entries move, counting the shorter side); otherwise they are
+// appended, accepting a slightly misplaced entry over a long write-lock hold.
+// A reorder window of 0 disables reordering altogether.
 // Must be called with lock held.
 func (b *CircularBuffer) findInsertPosition(timestamp time.Time) int {
-	if b.count == 0 {
-		return 0
+	if b.count == 0 || b.reorderWindow == 0 {
+		return b.count
 	}
 
-	// Get the timestamp of the newest entry
 	newestIdx := (b.head - 1 + b.capacity) % b.capacity
-	newestTimestamp := b.entries[newestIdx].Timestamp
-
-	// If the new entry is newer or equal to the newest, append at the end
-	if !timestamp.Before(newestTimestamp) {
+	if !timestamp.Before(b.entries[newestIdx].Timestamp) {
 		return b.count
 	}
 
-	// Calculate the cutoff time for the reorder window
-	windowCutoff := time.Now().Add(-b.reorderWindow)
+	// First entry strictly newer than the timestamp.
+	pos := sort.Search(b.count, func(i int) bool {
+		return timestamp.Before(b.entries[(b.tail+i)%b.capacity].Timestamp)
+	})
 
-	// If the entry is older than the reorder window, append at the end
-	// (we don't reorder very old entries)
-	if timestamp.Before(windowCutoff) {
-		return b.count
-	}
-
-	// Binary search within recent entries to find the correct position
-	// We search from the end (newest) backwards within the window
-	low := 0
-	high := b.count
-
-	// First, find where the window starts (skip entries older than window)
-	for low < high {
-		mid := (low + high) / 2
-		midIdx := (b.tail + mid) % b.capacity
-		if b.entries[midIdx].Timestamp.Before(windowCutoff) {
-			low = mid + 1
-		} else {
-			high = mid
+	if timestamp.Before(time.Now().Add(-b.reorderWindow)) {
+		shift := pos
+		if b.count-pos < shift {
+			shift = b.count - pos
+		}
+		if shift > maxOutOfWindowShift {
+			return b.count
 		}
 	}
-	windowStart := low
-
-	// Now binary search within the window for the correct position
-	low = windowStart
-	high = b.count
-
-	for low < high {
-		mid := (low + high) / 2
-		midIdx := (b.tail + mid) % b.capacity
-		if b.entries[midIdx].Timestamp.Before(timestamp) {
-			low = mid + 1
-		} else {
-			high = mid
-		}
-	}
-
-	return low
+	return pos
 }
 
-// insertAt inserts an entry at the specified logical position, shifting newer entries.
+// insertAt inserts an entry at the specified logical position.
 // Position is a logical index where 0 = oldest, count = after newest.
+// Entries on the shorter side of the insertion point are shifted: newer entries
+// move toward the head, or older entries move toward the tail, which makes
+// inserting an entry older than everything else cost nothing.
 // Returns the physical ring index where the entry was written.
-// Must be called with lock held and after ensuring capacity.
+// Must be called with lock held and after ensuring capacity (count < capacity).
 func (b *CircularBuffer) insertAt(pos int, entry models.LogEntry, entrySize int) int {
 	var physIdx int
-	if pos >= b.count {
+	switch {
+	case pos >= b.count:
 		// Append at the end (most common case)
 		physIdx = b.head
-		b.entries[physIdx] = entry
-		b.entrySizes[physIdx] = entrySize
 		b.head = (b.head + 1) % b.capacity
-	} else {
-		// Need to shift entries from pos to head-1 to make room
-		// Shift right by one position
+	case pos < b.count-pos:
+		// Closer to the tail: grow the buffer by one slot at the tail and shift the
+		// older entries (logical 0..pos-1) one slot toward it.
+		newTail := (b.tail - 1 + b.capacity) % b.capacity
+		for i := 0; i < pos; i++ {
+			src := (b.tail + i) % b.capacity
+			dst := (newTail + i) % b.capacity
+			b.entries[dst] = b.entries[src]
+			b.entrySizes[dst] = b.entrySizes[src]
+		}
+		physIdx = (newTail + pos) % b.capacity
+		b.tail = newTail
+	default:
+		// Closer to the head: shift the newer entries one slot toward the head.
 		for i := b.count - 1; i >= pos; i-- {
 			srcIdx := (b.tail + i) % b.capacity
 			dstIdx := (b.tail + i + 1) % b.capacity
 			b.entries[dstIdx] = b.entries[srcIdx]
 			b.entrySizes[dstIdx] = b.entrySizes[srcIdx]
 		}
-		// Insert at the position
 		physIdx = (b.tail + pos) % b.capacity
-		b.entries[physIdx] = entry
-		b.entrySizes[physIdx] = entrySize
 		b.head = (b.head + 1) % b.capacity
 	}
+	b.entries[physIdx] = entry
+	b.entrySizes[physIdx] = entrySize
 	b.count++
 	b.currentSize += int64(entrySize)
 	return physIdx
