@@ -1,11 +1,11 @@
 import { Button } from '@cloudflare/kumo';
-import { CheckCircleIcon, ClockIcon, CopyIcon, FunnelIcon } from '@phosphor-icons/react';
+import { ClockIcon, FunnelIcon } from '@phosphor-icons/react';
 import type { LogEntry, LogFilter } from '../types';
 import { SEVERITY_LEVELS, formatRelativeTime, formatTimestamp, getFacilityName, getSeverityInfo } from '../types';
-import { aroundThisTimeFilter, formatLogLine, originalSeverity, syslogSelector } from '@/lib/entryDetails';
+import { aroundThisTimeFilter, originalSeverity, syslogSelector } from '@/lib/entryDetails';
 import { AdjustedTimestampMark } from './AdjustedTimestampMark';
 import { HoverPopover } from './HoverPopover';
-import { LogContentViewer, useCopyToClipboard } from './LogContentViewer';
+import { LogContentViewer } from './LogContentViewer';
 
 interface LogEntryDetailsProps {
   entry: LogEntry;
@@ -72,7 +72,7 @@ function SeverityInfo({ entry }: { entry: LogEntry }) {
 }
 
 // Everything about one log entry: where it came from, when, the formatted content,
-// and one-click filters. Adapts to its container width (inline row, or any narrower container).
+// and filters on hover. Adapts to its container width (inline row, or any narrower container).
 export function LogEntryDetails({
   entry,
   searchTerm,
@@ -81,7 +81,6 @@ export function LogEntryDetails({
   active = false,
   footerHint,
 }: LogEntryDetailsProps) {
-  const { copied: copiedLine, copy: copyLine } = useCopyToClipboard();
   const severity = getSeverityInfo(entry.severity);
   const originalLevel = originalSeverity(entry);
 
@@ -154,60 +153,12 @@ export function LogEntryDetails({
         <LogContentViewer entry={entry} searchTerm={searchTerm} copyShortcut={active} />
       </div>
 
-      {/* Actions */}
-      <div className="px-4 py-3 border-t border-kumo-line bg-kumo-tint space-y-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-kumo-subtle">
-          <span>Filter:</span>
-          {entry.hostname && (
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => applyFilter({ hostname: [entry.hostname] })}>
-              <FunnelIcon size={12} className="mr-1" />
-              This host
-            </Button>
-          )}
-          {entry.client && (
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => applyFilter({ client: [entry.client] })}>
-              <FunnelIcon size={12} className="mr-1" />
-              This client
-            </Button>
-          )}
-          {entry.tag && (
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => applyFilter({ tag: [entry.tag] })}>
-              <FunnelIcon size={12} className="mr-1" />
-              This tag
-            </Button>
-          )}
-          <Button variant="outline" size="sm" className="text-xs" onClick={() => applyFilter({ severity: [entry.severity] })}>
-            <FunnelIcon size={12} className="mr-1" />
-            This severity
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs"
-            title={entry.hostname ? 'Same host, within 1 minute either side' : 'Within 1 minute either side'}
-            onClick={() => applyFilter(aroundThisTimeFilter(entry))}
-          >
-            <ClockIcon size={12} className="mr-1" />
-            Around this time (±1 min)
-          </Button>
-          <span className="ml-auto" />
-          <Button variant="ghost" size="sm" className="text-xs" onClick={() => copyLine(formatLogLine(entry))}>
-            {copiedLine ? (
-              <>
-                <CheckCircleIcon size={14} className="mr-1 text-kumo-success" />
-                Copied!
-              </>
-            ) : (
-              <>
-                <CopyIcon size={14} className="mr-1" />
-                Copy line
-              </>
-            )}
-          </Button>
+      {/* Keyboard hints are noise in narrow (touch) layouts */}
+      {footerHint && (
+        <div className="hidden @lg:block px-4 py-2 border-t border-kumo-line bg-kumo-tint text-xs text-kumo-inactive">
+          {footerHint}
         </div>
-        {/* Keyboard hints are noise in narrow (touch) layouts */}
-        {footerHint && <div className="hidden @lg:block text-xs text-kumo-inactive">{footerHint}</div>}
-      </div>
+      )}
     </div>
   );
 }

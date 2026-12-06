@@ -2,6 +2,7 @@ import React, { useEffect, useCallback, useMemo, useState } from 'react';
 import { Button } from '@cloudflare/kumo';
 import { CopyIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import type { LogEntry } from '../types';
+import { formatLogLine } from '@/lib/entryDetails';
 import { hasModifier, isEditableTarget } from '@/lib/keyboard';
 import { isKeyValueContent, parseKeyValueContent } from './kvParsing';
 import type { KeyValuePair } from './kvParsing';
@@ -558,6 +559,7 @@ interface LogContentViewerProps {
 export function LogContentViewer({ entry, searchTerm, copyShortcut = false }: LogContentViewerProps) {
   const { copied: copiedContent, copy: copyContent } = useCopyToClipboard();
   const { copied: copiedJson, copy: copyJson } = useCopyToClipboard();
+  const { copied: copiedLine, copy: copyLine } = useCopyToClipboard();
 
   const { formatted, isJson } = useMemo(() => tryFormatJson(entry.content), [entry.content]);
 
@@ -589,7 +591,7 @@ export function LogContentViewer({ entry, searchTerm, copyShortcut = false }: Lo
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium text-kumo-strong">
             Content
@@ -656,6 +658,25 @@ export function LogContentViewer({ entry, searchTerm, copyShortcut = false }: Lo
               <>
                 <CopyIcon size={14} />
                 Copy as JSON
+              </>
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => copyLine(formatLogLine(entry))}
+            className="flex items-center gap-1 text-xs"
+            title="Copy as one plain-text line: timestamp, host, tag and content"
+          >
+            {copiedLine ? (
+              <>
+                <CheckCircleIcon size={14} className="text-kumo-success" />
+                Copied!
+              </>
+            ) : (
+              <>
+                <CopyIcon size={14} />
+                Copy line
               </>
             )}
           </Button>
