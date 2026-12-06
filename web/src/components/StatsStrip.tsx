@@ -235,7 +235,6 @@ export function StatsStrip({ health, stats, severityCounts, timeRange, onShowErr
       bufferPct: total > 0 ? `${((used / total) * 100).toFixed(1)}%` : '—',
       bufferSub: total > 0 ? `${formatBytes(used)} / ${formatBytes(total)}` : undefined,
       retentionFull,
-      retention: retentionFull?.replace(' stored', '') ?? '—',
       rate: rate === null ? '—' : rate.toFixed(1),
       errors,
     };
@@ -251,8 +250,6 @@ export function StatsStrip({ health, stats, severityCounts, timeRange, onShowErr
         sub={summary.bufferSub}
         popover={health ? <BufferPopover health={health} stats={stats} retention={summary.retentionFull} /> : undefined}
       />
-      <Divider />
-      <Stat label="Retention" value={summary.retention} />
       <Divider />
       <Stat
         label="Rate"
