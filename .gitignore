@@ -14,10 +14,11 @@ web/node_modules/
 web/dist/
 web/tsconfig.tsbuildinfo
 
-# IDE
+# IDE / tooling
 .vscode/
 .idea/
 *.swp
+.opencode/
 *.swo
 *~
 
