@@ -95,7 +95,7 @@ export function LogEntryDetails({
       </div>
 
       {/* Origin */}
-      <div className="px-4 py-3 border-b border-kumo-line grid grid-cols-2 @xl:grid-cols-4 gap-x-6 gap-y-3">
+      <div className="px-4 py-3 border-b border-kumo-line grid grid-cols-2 @xl:grid-cols-3 gap-x-6 gap-y-3">
         <DetailField
           label="Hostname"
           value={entry.hostname}
@@ -107,7 +107,6 @@ export function LogEntryDetails({
           onFilter={() => applyFilter({ client: [entry.client] })}
         />
         <DetailField label="Tag" value={entry.tag} onFilter={() => applyFilter({ tag: [entry.tag] })} />
-        <DetailField label="Entry ID" value={`#${entry.id}`} />
       </div>
 
       {/* Content */}
