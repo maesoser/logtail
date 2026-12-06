@@ -116,9 +116,14 @@ export function LogEntryDetails({
               reclassified from <span className="uppercase">{SEVERITY_LEVELS[originalLevel].name}</span>
             </span>
           )}
-          <span className="text-sm text-kumo-subtle">
+          <span className="group inline-flex items-center gap-0.5 text-sm text-kumo-subtle">
             <span className="font-medium text-kumo-default">{formatTimestamp(entry.timestamp)}</span>
             <span className="ml-2 text-kumo-inactive">({formatRelativeTime(entry.timestamp)})</span>
+            <FilterButton
+              label={entry.hostname ? 'Show logs from this host within 1 minute of this entry' : 'Show logs within 1 minute of this entry'}
+              icon={<ClockIcon size={12} />}
+              onClick={() => applyFilter(aroundThisTimeFilter(entry))}
+            />
           </span>
         </div>
         {entry.originalTimestamp && (
