@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Input, Button, DatePicker, Popover, Badge, Text, Select, Combobox } from '@cloudflare/kumo';
-import { CornerBrackets } from './CornerBrackets';
 import { MagnifyingGlassIcon, XIcon, CalendarDotsIcon, FunnelIcon, ClockIcon, WifiHighIcon, WifiSlashIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react';
 import type { LogFilter } from '../types';
 import { SEVERITY_LEVELS } from '../types';
@@ -281,7 +280,6 @@ export function FilterPanel({
 
   return (
     <div className="relative bg-kumo-elevated border border-kumo-line rounded-xl p-3">
-      <CornerBrackets />
       {/* Main search bar with stats */}
       <div className={`flex gap-2 md:gap-3 ${isMobile ? 'flex-col' : 'items-center'}`}>
         <div className={`flex gap-2 ${isMobile ? 'w-full' : 'flex-1'}`}>
