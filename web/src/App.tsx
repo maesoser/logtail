@@ -22,7 +22,6 @@ import { useTimeRangeUrlState } from './hooks/useTimeRangeUrlState';
 import { ActivityHistogram, CHART_UNITS, CHART_VIEWS, type ChartUnits, type ChartView } from './components/ActivityHistogram';
 import { FilterPanel } from './components/FilterPanel';
 import { LogTable } from './components/LogTable';
-import { LogDetailDrawer } from './components/LogDetailDrawer';
 import { StatsSidebar } from './components/StatsSidebar';
 import { StatsStrip } from './components/StatsStrip';
 import { Settings } from './components/Settings';
@@ -56,12 +55,9 @@ function App() {
   // Live tail pause: while paused, new entries are queued instead of merged into the table
   const [livePaused, setLivePaused] = useState(false);
   const livePausedRef = useRef(false);
+  const autoPausedRef = useRef(false);
   const [pendingEntries, setPendingEntries] = useState<LogEntry[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
-  
-  // Drawer state
-  const [selectedEntry, setSelectedEntry] = useState<LogEntry | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   
   // Stats sidebar state
   const [statsSidebarOpen, setStatsSidebarOpen] = useState(false);
@@ -135,19 +131,38 @@ function App() {
   }, [liveMerging, realtimeEntries, logsData]);
   
   // Pause or resume the live tail; resuming flushes everything queued meanwhile
-  const handleToggleLivePaused = useCallback(() => {
-    if (livePausedRef.current) {
-      livePausedRef.current = false;
-      setLivePaused(false);
-      setRealtimeEntries(prev => [...pendingEntries, ...prev].slice(0, 100));
-      setPendingEntries([]);
-      setPendingCount(0);
-    } else {
-      livePausedRef.current = true;
-      setLivePaused(true);
-    }
+  const pauseLive = useCallback(() => {
+    livePausedRef.current = true;
+    setLivePaused(true);
+  }, []);
+
+  const resumeLive = useCallback(() => {
+    livePausedRef.current = false;
+    setLivePaused(false);
+    setRealtimeEntries(prev => [...pendingEntries, ...prev].slice(0, 100));
+    setPendingEntries([]);
+    setPendingCount(0);
   }, [pendingEntries]);
 
+  const handleToggleLivePaused = useCallback(() => {
+    // An explicit choice always wins over the automatic pause
+    autoPausedRef.current = false;
+    if (livePausedRef.current) resumeLive();
+    else pauseLive();
+  }, [pauseLive, resumeLive]);
+
+  // Reading an expanded row shouldn't be disturbed by new entries pushing it down, so the
+  // live tail pauses while any row is expanded and resumes when the last one is collapsed.
+  const handleExpandedChange = useCallback((hasExpanded: boolean) => {
+    if (hasExpanded && !livePausedRef.current) {
+      autoPausedRef.current = true;
+      pauseLive();
+    } else if (!hasExpanded && autoPausedRef.current) {
+      autoPausedRef.current = false;
+      if (livePausedRef.current) resumeLive();
+    }
+  }, [pauseLive, resumeLive]);
+  
   // Handle filter change
   const handleFilterChange = useCallback((newFilter: LogFilter) => {
     setFilter(newFilter);
@@ -203,38 +218,12 @@ function App() {
     handleFilterChange({ ...filter, from, to, page: 1 });
   }, [filter, handleFilterChange]);
   
-  // Handle entry selection for drawer
-  const handleEntrySelect = useCallback((entry: LogEntry) => {
-    setSelectedEntry(entry);
-    setDrawerOpen(true);
-  }, []);
-  
-  // Handle drawer navigation
-  const handleDrawerNavigate = useCallback((direction: 'prev' | 'next') => {
-    if (!selectedEntry) return;
-    
-    const currentIndex = displayEntries.findIndex(e => e.id === selectedEntry.id);
-    if (currentIndex === -1) return;
-    
-    const newIndex = direction === 'prev' ? currentIndex - 1 : currentIndex + 1;
-    if (newIndex >= 0 && newIndex < displayEntries.length) {
-      setSelectedEntry(displayEntries[newIndex]);
-    }
-  }, [selectedEntry, displayEntries]);
-  
-  // Handle quick filter from drawer
+  // Handle quick filters from the sidebar and expanded rows
   const handleQuickFilter = useCallback((newFilter: Partial<LogFilter>) => {
     setFilter({ ...filter, ...newFilter, page: 1 });
     setRealtimeEntries([]);
   }, [filter, setFilter]);
   
-  // Calculate navigation state for drawer
-  const selectedEntryIndex = selectedEntry 
-    ? displayEntries.findIndex(e => e.id === selectedEntry.id) 
-    : -1;
-  const canNavigatePrev = selectedEntryIndex > 0;
-  const canNavigateNext = selectedEntryIndex >= 0 && selectedEntryIndex < displayEntries.length - 1;
-
   return (
     <div className="min-h-screen bg-kumo-base text-kumo-default flex flex-col">
       {/* Header */}
@@ -351,7 +340,8 @@ function App() {
             limit={filter.limit || 50}
             onPageChange={handlePageChange}
             onLimitChange={handleLimitChange}
-            onEntrySelect={handleEntrySelect}
+            onFilterBy={handleQuickFilter}
+            onExpandedChange={handleExpandedChange}
             onColumnsChange={setColumns}
             searchTerm={filter.content}
             isMobile={isMobile}
@@ -383,18 +373,6 @@ function App() {
           </div>
         )}
       </div>
-      
-      {/* Log Detail Drawer */}
-      <LogDetailDrawer
-        entry={selectedEntry}
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        onNavigate={handleDrawerNavigate}
-        onFilterBy={handleQuickFilter}
-        canNavigatePrev={canNavigatePrev}
-        canNavigateNext={canNavigateNext}
-        searchTerm={filter.content}
-      />
     </div>
   );
 }

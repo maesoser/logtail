@@ -2,6 +2,7 @@ import React, { useEffect, useCallback, useMemo, useState } from 'react';
 import { Button } from '@cloudflare/kumo';
 import { CopyIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import type { LogEntry } from '../types';
+import { hasModifier, isEditableTarget } from '@/lib/keyboard';
 import { isKeyValueContent, parseKeyValueContent } from './kvParsing';
 import type { KeyValuePair } from './kvParsing';
 
@@ -574,8 +575,8 @@ export function LogContentViewer({ entry, searchTerm, copyShortcut = false }: Lo
   useEffect(() => {
     if (!copyShortcut) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'c' && !e.metaKey && !e.ctrlKey) {
+      if (isEditableTarget(e.target)) return;
+      if (e.key === 'c' && !hasModifier(e)) {
         e.preventDefault();
         copyContent(entry.content);
       }

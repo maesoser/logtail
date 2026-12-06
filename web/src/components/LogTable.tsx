@@ -1,10 +1,12 @@
-import { useCallback, useState, useRef, useEffect } from 'react';
+import { Fragment, useCallback, useState, useRef, useEffect } from 'react';
 import { Table, Pagination, Empty, Loader } from '@cloudflare/kumo';
 import { ListDashesIcon, DotsSixVerticalIcon } from '@phosphor-icons/react';
-import type { LogEntry, ColumnConfig } from '../types';
+import type { LogEntry, LogFilter, ColumnConfig } from '../types';
 import { getSeverityInfo, getFacilityName, formatTimestamp } from '../types';
 import { HighlightedText } from './HighlightedText';
 import { AdjustedTimestampMark } from './AdjustedTimestampMark';
+import { LogEntryDetails } from './LogEntryDetails';
+import { hasModifier, isEditableTarget } from '@/lib/keyboard';
 
 interface LogTableProps {
   entries: LogEntry[];
@@ -15,10 +17,30 @@ interface LogTableProps {
   limit: number;
   onPageChange: (page: number) => void;
   onLimitChange: (limit: number) => void;
-  onEntrySelect?: (entry: LogEntry) => void;
+  /** Applies a filter from an expanded row's actions. */
+  onFilterBy: (filter: Partial<LogFilter>) => void;
+  /** Reports whether any row is expanded (the app pauses the live tail while reading). */
+  onExpandedChange?: (hasExpanded: boolean) => void;
   searchTerm?: string;
   onColumnsChange?: (columns: ColumnConfig[]) => void;
   isMobile?: boolean;
+}
+
+const kbd = 'px-1 py-0.5 bg-kumo-fill rounded-md';
+
+// Tracks an element's width (e.g. to pin full-width content inside a horizontally scrolling
+// table). Returns a callback ref, because the table may mount after the first render.
+function useElementWidth(): [(el: HTMLElement | null) => void, number] {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!element) return;
+    setWidth(element.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, width];
 }
 
 // Columns to show on mobile (essential only)
@@ -33,7 +55,8 @@ export function LogTable({
   limit,
   onPageChange,
   onLimitChange,
-  onEntrySelect,
+  onFilterBy,
+  onExpandedChange,
   searchTerm,
   onColumnsChange,
   isMobile = false,
@@ -43,9 +66,82 @@ export function LogTable({
     ? columns.filter(c => MOBILE_COLUMNS.includes(c.key))
     : columns.filter(c => c.visible);
 
-  const handleRowClick = useCallback((entry: LogEntry) => {
-    onEntrySelect?.(entry);
-  }, [onEntrySelect]);
+  // Expanded rows show the entry's details inline. Several can be open at once;
+  // the most recently opened one is "active" and is the target of j/k/c.
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [scrollContainerRef, containerWidth] = useElementWidth();
+
+  const toggleExpanded = useCallback((id: number) => {
+    setExpandedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setActiveId(prev => (expandedIds.has(id) ? (prev === id ? null : prev) : id));
+  }, [expandedIds]);
+
+  const handleRowClick = useCallback((id: number) => {
+    // Dragging to select text inside a row must not toggle it
+    if (window.getSelection()?.toString()) return;
+    toggleExpanded(id);
+  }, [toggleExpanded]);
+
+  // Collapse rows that are no longer in the list (page, filter or refresh changes)
+  useEffect(() => {
+    const present = new Set(entries.map(e => e.id));
+    setExpandedIds(prev => {
+      const next = new Set([...prev].filter(id => present.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+    setActiveId(prev => (prev !== null && !present.has(prev) ? null : prev));
+  }, [entries]);
+
+  // Tell the app when anything is expanded, without re-firing on unrelated changes
+  const hasExpanded = expandedIds.size > 0;
+  const onExpandedChangeRef = useRef(onExpandedChange);
+  useEffect(() => { onExpandedChangeRef.current = onExpandedChange; }, [onExpandedChange]);
+  useEffect(() => { onExpandedChangeRef.current?.(hasExpanded); }, [hasExpanded]);
+
+  // Keep the active row's details in view when it changes
+  useEffect(() => {
+    if (activeId === null) return;
+    document.getElementById(`log-details-${activeId}`)?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
+
+  // j/k move the active expansion through the list, Esc collapses everything
+  useEffect(() => {
+    if (!hasExpanded) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target) || hasModifier(e)) return;
+
+      if (e.key === 'Escape') {
+        setExpandedIds(new Set());
+        setActiveId(null);
+        return;
+      }
+      if (e.key !== 'j' && e.key !== 'k') return;
+      if (activeId === null) return;
+
+      const index = entries.findIndex(entry => entry.id === activeId);
+      const target = entries[index + (e.key === 'j' ? 1 : -1)];
+      if (index === -1 || !target) return;
+
+      e.preventDefault();
+      setExpandedIds(prev => {
+        const next = new Set(prev);
+        next.delete(activeId);
+        next.add(target.id);
+        return next;
+      });
+      setActiveId(target.id);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [hasExpanded, activeId, entries]);
 
   // Column resize state
   const [resizing, setResizing] = useState<{
@@ -270,7 +366,7 @@ export function LogTable({
         ref={tableRef}
         className={`bg-kumo-elevated border border-kumo-line rounded-xl overflow-hidden ${resizing ? 'select-none' : ''}`}
       >
-        <div className="overflow-x-auto">
+        <div ref={scrollContainerRef} className="overflow-x-auto">
           <Table layout="fixed">
             <colgroup>
               {visibleColumns.map(col => (
@@ -327,21 +423,52 @@ export function LogTable({
             </Table.Header>
             <Table.Body>
               {entries.map(entry => {
+                const expanded = expandedIds.has(entry.id);
                 return (
-                  <Table.Row
-                    key={entry.id}
-                    className="hover:bg-kumo-tint transition-colors cursor-pointer"
-                    onClick={() => handleRowClick(entry)}
-                  >
-                    {visibleColumns.map(col => (
-                      <Table.Cell
-                        key={`${entry.id}-${col.key}`}
-                        className={`!py-1 px-1.5 ${col.key === 'content' ? 'max-w-0' : ''}`}
-                      >
-                        {renderCellContent(entry, col)}
-                      </Table.Cell>
-                    ))}
-                  </Table.Row>
+                  <Fragment key={entry.id}>
+                    <Table.Row
+                      className={`hover:bg-kumo-tint transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kumo-brand ${expanded ? 'bg-kumo-tint' : ''}`}
+                      tabIndex={0}
+                      aria-expanded={expanded}
+                      aria-controls={expanded ? `log-details-${entry.id}` : undefined}
+                      onClick={() => handleRowClick(entry.id)}
+                      onKeyDown={(e) => {
+                        if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                          e.preventDefault();
+                          toggleExpanded(entry.id);
+                        }
+                      }}
+                    >
+                      {visibleColumns.map(col => (
+                        <Table.Cell
+                          key={`${entry.id}-${col.key}`}
+                          className={`!py-1 px-1.5 ${col.key === 'content' ? 'max-w-0' : ''}`}
+                        >
+                          {renderCellContent(entry, col)}
+                        </Table.Cell>
+                      ))}
+                    </Table.Row>
+                    {expanded && (
+                      <Table.Row id={`log-details-${entry.id}`} className="bg-kumo-base hover:bg-kumo-base">
+                        <Table.Cell colSpan={visibleColumns.length} className="!p-0 border-b border-kumo-line">
+                          {/* Pinned to the visible width so the panel doesn't scroll sideways with wide tables */}
+                          <div className="sticky left-0" style={{ width: containerWidth || undefined }}>
+                            <LogEntryDetails
+                              entry={entry}
+                              searchTerm={searchTerm}
+                              onFilterBy={onFilterBy}
+                              active={entry.id === activeId}
+                              footerHint={
+                                <>
+                                  Keyboard: <kbd className={kbd}>j</kbd>/<kbd className={kbd}>k</kbd> next/previous, <kbd className={kbd}>c</kbd> copy, <kbd className={kbd}>Esc</kbd> collapse all
+                                </>
+                              }
+                            />
+                          </div>
+                        </Table.Cell>
+                      </Table.Row>
+                    )}
+                  </Fragment>
                 );
               })}
             </Table.Body>
