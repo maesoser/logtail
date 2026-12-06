@@ -69,6 +69,16 @@ Logs are ingested as JSONL (one JSON object per line):
 }
 ```
 
+### Timestamps
+
+If `timestamp` is omitted, the arrival time is used. A reported timestamp that is
+implausible, meaning older than the configured retention (or older than one year
+when retention is disabled) or more than five minutes in the future, is replaced by
+the arrival time instead of being dropped. This keeps logs from devices with a wrong
+clock visible and keeps the buffer ordered. The reported value is kept in
+`originalTimestamp` (the UI marks these entries with a clock icon), and the ingest
+response counts them in `adjusted`.
+
 ## Development
 
 ### Backend (Go)

@@ -157,6 +157,9 @@ strings (hostnames, tags) in tooltip HTML with `escapeHtml`.
 {"client":"string","facility":"string","hostname":"string","priority":0,"severity":0-7,"tag":"string","timestamp":"RFC3339","content":"string"}
 ```
 
+Timestamps outside [now - retention (1 year if disabled), now + 5 min] are replaced by the arrival time; the
+reported value is kept in `originalTimestamp` and counted as `adjusted` in the ingest response.
+
 Severity: 0=emergency, 1=alert, 2=critical, 3=error, 4=warning, 5=notice, 6=info, 7=debug
 
 ## Testing Patterns
