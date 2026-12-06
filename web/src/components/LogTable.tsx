@@ -4,6 +4,7 @@ import { ListDashesIcon, DotsSixVerticalIcon } from '@phosphor-icons/react';
 import type { LogEntry, ColumnConfig } from '../types';
 import { getSeverityInfo, getFacilityName, formatTimestamp } from '../types';
 import { HighlightedText } from './HighlightedText';
+import { AdjustedTimestampMark } from './AdjustedTimestampMark';
 
 interface LogTableProps {
   entries: LogEntry[];
@@ -182,8 +183,9 @@ export function LogTable({
     switch (column.key) {
       case 'timestamp':
         return (
-          <span className="text-xs whitespace-nowrap text-kumo-strong">
+          <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-kumo-strong">
             {formatTimestamp(value as string)}
+            {entry.originalTimestamp && <AdjustedTimestampMark original={entry.originalTimestamp} />}
           </span>
         );
 
@@ -403,8 +405,9 @@ export function LogRow({ entry, columns }: { entry: LogEntry; columns: ColumnCon
           </span>
         )}
       </span>
-      <span className="text-xs text-kumo-subtle shrink-0 w-36">
+      <span className="inline-flex items-center gap-1 text-xs text-kumo-subtle shrink-0 w-36">
         {formatTimestamp(entry.timestamp)}
+        {entry.originalTimestamp && <AdjustedTimestampMark original={entry.originalTimestamp} />}
       </span>
       {visibleColumns.some(c => c.key === 'hostname') && (
         <span className="text-xs text-kumo-strong shrink-0 w-32 truncate">

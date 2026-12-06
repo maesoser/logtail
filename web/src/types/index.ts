@@ -10,6 +10,8 @@ export interface LogEntry {
   timestamp: string;
   content: string;
   reclassified?: boolean;
+  /** Set when the reported timestamp was out of range and replaced by the arrival time. */
+  originalTimestamp?: string;
 }
 
 // Filter parameters for querying logs

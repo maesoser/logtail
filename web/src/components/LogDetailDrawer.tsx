@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import type { LogEntry, LogFilter } from '../types';
 import { getSeverityInfo, getFacilityName, formatTimestamp, formatRelativeTime } from '../types';
+import { AdjustedTimestampMark } from './AdjustedTimestampMark';
 import { isKeyValueContent, parseKeyValueContent } from './kvParsing';
 import type { KeyValuePair } from './kvParsing';
 
@@ -682,6 +683,12 @@ export function LogDetailDrawer({
                 <span className="ml-2 text-kumo-inactive">
                   ({formatRelativeTime(entry.timestamp)})
                 </span>
+                {entry.originalTimestamp && (
+                  <div className="mt-0.5 flex items-center gap-1 text-xs text-kumo-inactive">
+                    <AdjustedTimestampMark original={entry.originalTimestamp} />
+                    Adjusted: the sender reported {formatTimestamp(entry.originalTimestamp)}
+                  </div>
+                )}
               </div>
             </div>
             

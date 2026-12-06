@@ -58,8 +58,11 @@ type IngestResponse struct {
 
 // IngestResponseExtended represents the response from the ingest endpoint with exclusion info
 type IngestResponseExtended struct {
-	Ingested int      `json:"ingested"`
-	Excluded int      `json:"excluded,omitempty"`
+	Ingested int `json:"ingested"`
+	Excluded int `json:"excluded,omitempty"`
+	// Adjusted counts ingested entries whose reported timestamp was out of range and
+	// was replaced by the arrival time (the original is kept on the entry).
+	Adjusted int      `json:"adjusted,omitempty"`
 	Errors   []string `json:"errors,omitempty"`
 }
 
@@ -92,6 +95,15 @@ func (h *Handlers) HandleIngest(w http.ResponseWriter, r *http.Request) {
 	exclusionPatterns := h.Config.GetExclusionPatterns()
 	reclassifyConfig := h.Config.GetReclassifyConfig()
 
+	// Timestamps outside [now - retention, now + skew] come from devices with wrong
+	// clocks; they are pinned to the arrival time (see LogEntry.ClampTimestamp).
+	// With retention disabled there is no retention bound, so a generous fixed one applies.
+	maxAge := h.Config.GetRetentionDuration()
+	if maxAge <= 0 {
+		maxAge = models.DefaultMaxTimestampAge
+	}
+	ingestTime := time.Now()
+
 	// Limit the total request body to 512 MB to prevent OOM from oversized payloads.
 	// Compressed gzip requests will be well under this; uncompressed JSONL is capped here.
 	const maxBodyBytes = 512 << 20 // 512 MB
@@ -120,6 +132,7 @@ func (h *Handlers) HandleIngest(w http.ResponseWriter, r *http.Request) {
 
 	var ingested int
 	var excluded int
+	var adjusted int
 	var errors []string
 
 	for scanner.Scan() {
@@ -140,6 +153,10 @@ func (h *Handlers) HandleIngest(w http.ResponseWriter, r *http.Request) {
 			log.Printf("Validation error for log entry: %v", err)
 			errors = append(errors, "Validation error: "+err.Error())
 			continue
+		}
+
+		if entry.ClampTimestamp(ingestTime, maxAge, models.MaxFutureSkew) {
+			adjusted++
 		}
 
 		// Lower-case content once and use it for both exclusion and reclassification
@@ -176,9 +193,14 @@ func (h *Handlers) HandleIngest(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
+	if adjusted > 0 {
+		log.Printf("Ingest: %d entries had out-of-range timestamps and were set to their arrival time", adjusted)
+	}
+
 	response := IngestResponseExtended{
 		Ingested: ingested,
 		Excluded: excluded,
+		Adjusted: adjusted,
 		Errors:   errors,
 	}
 

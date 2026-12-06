@@ -19,6 +19,39 @@ type LogEntry struct {
 	Timestamp    time.Time `json:"timestamp"`
 	Content      string    `json:"content"`
 	Reclassified bool      `json:"reclassified,omitempty"`
+	// OriginalTimestamp is the timestamp the sender reported when it was out of range
+	// and Timestamp was replaced by the arrival time (see ClampTimestamp). Nil for
+	// the vast majority of entries, which keeps the per-entry cost to one pointer.
+	OriginalTimestamp *time.Time `json:"originalTimestamp,omitempty"`
+}
+
+// DefaultMaxTimestampAge is how old a freshly ingested entry's timestamp may be when
+// retention is disabled (and so provides no bound of its own). A log arriving now that
+// claims to be older than this is from a device with a wrong clock, not live data.
+const DefaultMaxTimestampAge = 365 * 24 * time.Hour
+
+// MaxFutureSkew is how far ahead of the server clock a reported timestamp may be
+// before it is treated as wrong (senders' clocks are rarely perfectly in sync).
+const MaxFutureSkew = 5 * time.Minute
+
+// ClampTimestamp replaces an out-of-range timestamp with now, keeping the reported
+// value in OriginalTimestamp, and reports whether it did so.
+//
+// A timestamp is out of range when it is older than maxAge (ignored when maxAge <= 0)
+// or more than maxFutureSkew ahead of now. These almost
+// always come from a device with an unset or drifting clock; keeping the log at its
+// arrival time means it stays visible instead of being dropped, sorted at the far end
+// of the buffer, or purged the moment it arrives.
+func (e *LogEntry) ClampTimestamp(now time.Time, maxAge, maxFutureSkew time.Duration) bool {
+	tooOld := maxAge > 0 && e.Timestamp.Before(now.Add(-maxAge))
+	tooNew := e.Timestamp.After(now.Add(maxFutureSkew))
+	if !tooOld && !tooNew {
+		return false
+	}
+	original := e.Timestamp
+	e.OriginalTimestamp = &original
+	e.Timestamp = now
+	return true
 }
 
 // SeverityLevel represents syslog severity levels
@@ -128,10 +161,12 @@ func sizeClassRound(n int) int {
 //   - Timestamp:    24 bytes (time.Time: wall + ext + *Location)
 //   - Content:      16 bytes (string header)
 //   - Reclassified:  1 byte (bool) + 7 bytes padding
+//   - OriginalTimestamp: 8 bytes (pointer); the time.Time it points to is a separate
+//     24-byte allocation, charged only for the rare entries that have one
 //
-// Total struct size: 128 bytes
+// Total struct size: 136 bytes
 func (e *LogEntry) EstimateSize() int {
-	const structSize = 128 // sizeof(LogEntry) on amd64
+	const structSize = 136 // sizeof(LogEntry) on amd64
 
 	// String backing arrays are separate heap allocations. We apply size-class
 	// rounding to better approximate actual RSS rather than using raw len().
@@ -139,11 +174,15 @@ func (e *LogEntry) EstimateSize() int {
 	// so their heap cost is amortised — we still account for the string header
 	// within the struct (already included in structSize) but charge only the
 	// raw byte length for the backing array to avoid over-counting shared memory.
-	return structSize +
+	size := structSize +
 		sizeClassRound(len(e.Client)) +
 		sizeClassRound(len(e.Hostname)) +
 		sizeClassRound(len(e.Tag)) +
 		sizeClassRound(len(e.Content))
+	if e.OriginalTimestamp != nil {
+		size += 24 // time.Time allocation behind the pointer
+	}
+	return size
 }
 
 // IngestPayload represents the expected JSON structure for ingestion

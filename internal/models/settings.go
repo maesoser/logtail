@@ -275,6 +275,13 @@ func (s *ConfigStore) GetIngestToken() string {
 	return s.config.Ingest.AuthToken
 }
 
+// GetRetentionDuration returns the current retention period (0 when retention is disabled)
+func (s *ConfigStore) GetRetentionDuration() time.Duration {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.config.RetentionDuration()
+}
+
 // GetExclusionPatterns returns a copy of the current exclusion patterns
 func (s *ConfigStore) GetExclusionPatterns() []string {
 	s.mu.RLock()
