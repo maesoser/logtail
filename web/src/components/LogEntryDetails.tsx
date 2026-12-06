@@ -1,9 +1,10 @@
 import { Button } from '@cloudflare/kumo';
 import { CheckCircleIcon, ClockIcon, CopyIcon, FunnelIcon } from '@phosphor-icons/react';
 import type { LogEntry, LogFilter } from '../types';
-import { SEVERITY_LEVELS, formatRelativeTime, formatTimestamp, getSeverityInfo } from '../types';
+import { SEVERITY_LEVELS, formatRelativeTime, formatTimestamp, getFacilityName, getSeverityInfo } from '../types';
 import { aroundThisTimeFilter, formatLogLine, originalSeverity, syslogSelector } from '@/lib/entryDetails';
 import { AdjustedTimestampMark } from './AdjustedTimestampMark';
+import { HoverPopover } from './HoverPopover';
 import { LogContentViewer, useCopyToClipboard } from './LogContentViewer';
 
 interface LogEntryDetailsProps {
@@ -17,6 +18,25 @@ interface LogEntryDetailsProps {
   footerHint?: React.ReactNode;
 }
 
+// Filter buttons appear when their value is hovered or focused. Hover doesn't exist on
+// touch devices, so there they are always visible.
+const REVEAL = 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100';
+
+function FilterButton({ label, onClick, icon }: { label: string; onClick: () => void; icon?: React.ReactNode }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={onClick}
+      className={REVEAL}
+      aria-label={label}
+      title={label}
+    >
+      {icon ?? <FunnelIcon size={12} />}
+    </Button>
+  );
+}
+
 function DetailField({ label, value, onFilter }: { label: string; value: string; onFilter?: () => void }) {
   return (
     <div className="group min-w-0">
@@ -25,19 +45,29 @@ function DetailField({ label, value, onFilter }: { label: string; value: string;
         <span className="text-sm font-medium text-kumo-default truncate" title={value || undefined}>
           {value || '-'}
         </span>
-        {onFilter && value && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onFilter}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:opacity-100"
-            aria-label={`Filter by ${label.toLowerCase()}`}
-          >
-            <FunnelIcon size={12} />
-          </Button>
-        )}
+        {onFilter && value && <FilterButton label={`Filter by ${label.toLowerCase()}`} onClick={onFilter} />}
       </div>
     </div>
+  );
+}
+
+// Syslog details that don't deserve permanent space: shown when the severity is hovered or tapped
+function SeverityInfo({ entry }: { entry: LogEntry }) {
+  const rows: [string, string][] = [
+    ['Severity', `${getSeverityInfo(entry.severity).name} (${entry.severity})`],
+    ['Syslog', syslogSelector(entry)],
+    ['Facility', `${getFacilityName(entry.facility)} (${entry.facility})`],
+    ['Priority', `${entry.priority} (as sent)`],
+  ];
+  return (
+    <dl className="space-y-1">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-center justify-between gap-4">
+          <dt className="text-kumo-subtle">{label}</dt>
+          <dd className="font-medium text-kumo-default font-mono text-xs">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -62,36 +92,41 @@ export function LogEntryDetails({
 
   return (
     <div className="@container">
-      {/* Summary: severity, exact time, syslog selector, notes */}
-      <div className="px-4 py-3 border-b border-kumo-line flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span
-              className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium uppercase"
-              style={{ backgroundColor: severity.bgColor, color: severity.color }}
+      {/* Summary: severity, exact time, notes */}
+      <div className="px-4 py-3 border-b border-kumo-line space-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="group inline-flex items-center gap-0.5">
+            <HoverPopover
+              popupClassName="w-64"
+              triggerClassName="inline-flex rounded-full cursor-help"
+              label={`Severity ${severity.name}: show syslog details`}
+              content={<SeverityInfo entry={entry} />}
             >
-              {severity.name}
-            </span>
-            {originalLevel !== undefined && (
-              <span className="text-xs text-kumo-subtle">
-                reclassified from <span className="uppercase">{SEVERITY_LEVELS[originalLevel].name}</span>
+              <span
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium uppercase"
+                style={{ backgroundColor: severity.bgColor, color: severity.color }}
+              >
+                {severity.name}
               </span>
-            )}
-            <span className="text-sm text-kumo-subtle">
-              <span className="font-medium text-kumo-default">{formatTimestamp(entry.timestamp)}</span>
-              <span className="ml-2 text-kumo-inactive">({formatRelativeTime(entry.timestamp)})</span>
+            </HoverPopover>
+            <FilterButton label="Filter by severity" onClick={() => applyFilter({ severity: [entry.severity] })} />
+          </span>
+          {originalLevel !== undefined && (
+            <span className="text-xs text-kumo-subtle">
+              reclassified from <span className="uppercase">{SEVERITY_LEVELS[originalLevel].name}</span>
             </span>
-          </div>
-          {entry.originalTimestamp && (
-            <div className="flex items-center gap-1 text-xs text-kumo-inactive">
-              <AdjustedTimestampMark original={entry.originalTimestamp} />
-              Adjusted: the sender reported {formatTimestamp(entry.originalTimestamp)}
-            </div>
           )}
+          <span className="text-sm text-kumo-subtle">
+            <span className="font-medium text-kumo-default">{formatTimestamp(entry.timestamp)}</span>
+            <span className="ml-2 text-kumo-inactive">({formatRelativeTime(entry.timestamp)})</span>
+          </span>
         </div>
-        <div className="text-xs text-kumo-subtle font-mono whitespace-nowrap">
-          {syslogSelector(entry)} · PRI {entry.priority}
-        </div>
+        {entry.originalTimestamp && (
+          <div className="flex items-center gap-1 text-xs text-kumo-inactive">
+            <AdjustedTimestampMark original={entry.originalTimestamp} />
+            Adjusted: the sender reported {formatTimestamp(entry.originalTimestamp)}
+          </div>
+        )}
       </div>
 
       {/* Origin */}
