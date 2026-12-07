@@ -1,7 +1,6 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { Button } from '@cloudflare/kumo';
 import { 
-  LightningIcon, 
   ArrowClockwiseIcon,
   SunIcon,
   MoonIcon,
@@ -24,6 +23,7 @@ import { FilterPanel } from './components/FilterPanel';
 import { LogTable } from './components/LogTable';
 import { StatsSidebar } from './components/StatsSidebar';
 import { StatsStrip } from './components/StatsStrip';
+import { KoedaLogo } from './components/KoedaLogo';
 import { Settings } from './components/Settings';
 import type { LogFilter, LogEntry } from './types';
 
@@ -237,7 +237,7 @@ function App() {
         <div className="mx-auto px-4 md:px-6 py-3 md:py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 md:gap-3">
-              <LightningIcon size={isMobile ? 24 : 28} weight="fill" className="text-kumo-brand" />
+              <KoedaLogo size={isMobile ? 24 : 28} className="text-kumo-brand" />
               <h1 className="text-lg md:text-xl font-medium text-kumo-default">
                 Koeda
               </h1>
