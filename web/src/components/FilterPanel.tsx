@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Input, Button, DatePicker, Popover, Badge, Text, Select, Combobox } from '@cloudflare/kumo';
-import { MagnifyingGlassIcon, XIcon, CalendarDotsIcon, FunnelIcon, ClockIcon, WifiHighIcon, WifiSlashIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react';
+import { Input, Button, DatePicker, Popover, Select, Combobox } from '@cloudflare/kumo';
+import { MagnifyingGlassIcon, XIcon, CalendarDotsIcon, FunnelIcon, ClockIcon } from '@phosphor-icons/react';
 import type { LogFilter } from '../types';
 import { SEVERITY_LEVELS } from '../types';
+import { LiveStatus } from './LiveStatus';
 
 // Date presets
 interface DatePreset {
@@ -113,8 +114,9 @@ interface FilterPanelProps {
   uniqueHostnames?: string[];
   uniqueTags?: string[];
   connected?: boolean;
-  realtimeCount?: number;
   livePaused?: boolean;
+  /** The pause is automatic (a row is expanded) rather than chosen by the user */
+  livePausedAuto?: boolean;
   /** Entries that arrived while paused and are not yet shown */
   pendingCount?: number;
   onToggleLivePaused?: () => void;
@@ -128,8 +130,8 @@ export function FilterPanel({
   uniqueHostnames = [],
   uniqueTags = [],
   connected = false,
-  realtimeCount = 0,
   livePaused = false,
+  livePausedAuto = false,
   pendingCount = 0,
   onToggleLivePaused,
   isMobile = false,
@@ -342,40 +344,14 @@ export function FilterPanel({
 
         {/* Stats section - right aligned on desktop, full width on mobile */}
         <div className={`flex items-center gap-3 md:gap-4 text-xs ${isMobile ? 'justify-between' : 'ml-auto'}`}>
-          {!isMobile && (
-          <div className="flex items-center gap-1.5">
-            {connected ? (
-              <WifiHighIcon size={14} className="text-kumo-success" />
-            ) : (
-              <WifiSlashIcon size={14} className="text-kumo-subtle" />
-            )}
-            <Badge variant={connected && !livePaused ? 'primary' : 'secondary'} className="text-xs">
-              {!connected ? 'Offline' : livePaused ? 'Paused' : 'Live'}
-            </Badge>
-            {livePaused && pendingCount > 0 && (
-              <Text variant="secondary">
-                {pendingCount.toLocaleString()} new
-              </Text>
-            )}
-            {!livePaused && realtimeCount > 0 && (
-              <Text variant="secondary">
-                +{realtimeCount}
-              </Text>
-            )}
-            {connected && onToggleLivePaused && (
-              <Button
-                variant="ghost"
-                shape="square"
-                size="sm"
-                onClick={onToggleLivePaused}
-                aria-pressed={livePaused}
-                aria-label={livePaused ? 'Resume live updates' : 'Pause live updates'}
-                title={livePaused ? 'Resume live updates' : 'Pause live updates'}
-              >
-                {livePaused ? <PlayIcon size={14} /> : <PauseIcon size={14} />}
-              </Button>
-            )}
-          </div>
+          {!isMobile && onToggleLivePaused && (
+            <LiveStatus
+              connected={connected}
+              paused={livePaused}
+              autoPaused={livePausedAuto}
+              pendingCount={pendingCount}
+              onToggle={onToggleLivePaused}
+            />
           )}
         </div>
       </div>

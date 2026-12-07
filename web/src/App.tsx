@@ -56,6 +56,7 @@ function App() {
   const [livePaused, setLivePaused] = useState(false);
   const livePausedRef = useRef(false);
   const autoPausedRef = useRef(false);
+  const [livePausedAuto, setLivePausedAuto] = useState(false);
   const [pendingEntries, setPendingEntries] = useState<LogEntry[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   
@@ -144,24 +145,29 @@ function App() {
     setPendingCount(0);
   }, [pendingEntries]);
 
+  const setAutoPaused = useCallback((value: boolean) => {
+    autoPausedRef.current = value;
+    setLivePausedAuto(value);
+  }, []);
+
   const handleToggleLivePaused = useCallback(() => {
     // An explicit choice always wins over the automatic pause
-    autoPausedRef.current = false;
+    setAutoPaused(false);
     if (livePausedRef.current) resumeLive();
     else pauseLive();
-  }, [pauseLive, resumeLive]);
+  }, [pauseLive, resumeLive, setAutoPaused]);
 
   // Reading an expanded row shouldn't be disturbed by new entries pushing it down, so the
   // live tail pauses while any row is expanded and resumes when the last one is collapsed.
   const handleExpandedChange = useCallback((hasExpanded: boolean) => {
     if (hasExpanded && !livePausedRef.current) {
-      autoPausedRef.current = true;
+      setAutoPaused(true);
       pauseLive();
     } else if (!hasExpanded && autoPausedRef.current) {
-      autoPausedRef.current = false;
+      setAutoPaused(false);
       if (livePausedRef.current) resumeLive();
     }
-  }, [pauseLive, resumeLive]);
+  }, [pauseLive, resumeLive, setAutoPaused]);
   
   // Handle filter change
   const handleFilterChange = useCallback((newFilter: LogFilter) => {
@@ -323,8 +329,8 @@ function App() {
             uniqueHostnames={uniqueHostnames}
             uniqueTags={uniqueTags}
             connected={connected}
-            realtimeCount={realtimeEntries.length}
             livePaused={livePaused}
+            livePausedAuto={livePausedAuto}
             pendingCount={liveMerging ? pendingCount : 0}
             onToggleLivePaused={handleToggleLivePaused}
             isMobile={isMobile}
