@@ -239,7 +239,7 @@ function App() {
             <div className="flex items-center gap-2 md:gap-3">
               <LightningIcon size={isMobile ? 24 : 28} weight="fill" className="text-kumo-brand" />
               <h1 className="text-lg md:text-xl font-medium text-kumo-default">
-                Logtail
+                Koeda
               </h1>
             </div>
             
