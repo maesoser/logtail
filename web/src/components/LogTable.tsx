@@ -367,7 +367,9 @@ export function LogTable({
         className={`bg-kumo-elevated border border-kumo-line rounded-xl overflow-hidden ${resizing ? 'select-none' : ''}`}
       >
         <div ref={scrollContainerRef} className="overflow-x-auto">
-          <Table layout="fixed">
+          {/* Kumo styles headers with a descendant selector ([&_th]:text-base font-semibold), which
+              outranks classes on Table.Head, so the header typography has to be set here. */}
+          <Table layout="fixed" className="[&_th]:text-xs [&_th]:font-medium">
             <colgroup>
               {visibleColumns.map(col => (
                 <col
@@ -387,7 +389,7 @@ export function LogTable({
                     <Table.Head
                       key={col.key}
                       className={`
-                        text-xs font-medium text-kumo-subtle uppercase tracking-wider 
+                        text-kumo-subtle uppercase tracking-wider 
                         py-1 px-1.5 bg-kumo-tint relative group
                         ${!isContentCol ? 'cursor-grab' : ''}
                         ${isDragging ? 'opacity-50' : ''}
